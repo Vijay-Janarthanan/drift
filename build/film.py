@@ -61,7 +61,10 @@ def trick(panel,name):
 
 def finish(code=0):
     """Leave without tearing Qt down widget by widget, which can fail after hundreds of test stages."""
-    import os;sys.stdout.flush();os._exit(int(code))
+    import os;sys.stdout.flush();sys.stderr.flush()
+    if sys.platform=='win32':   # While Windows unloads Qt after os._exit, threads that still draw pictures sometimes crash, and a good test counts as failed.
+        import ctypes as c;k=c.windll.kernel32;k.GetCurrentProcess.restype=c.c_void_p;k.TerminateProcess.argtypes=[c.c_void_p,c.c_uint];k.TerminateProcess(k.GetCurrentProcess(),int(code))
+    os._exit(int(code))
 class Film:
     def __init__(self,size=(1180,300),zoom=2,stamp=MORNING,fps=60,backdrop=None,focus=None,**options):
         self.tmp=tempfile.TemporaryDirectory();(Path(self.tmp.name)/'c.json').write_text(json.dumps(dict(character='None',pet=False,season='Off')));self.h=h=Hub(app,Path(self.tmp.name)/'c.json')

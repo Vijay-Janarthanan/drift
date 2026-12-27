@@ -7,7 +7,7 @@ from film import *
 import controls
 from motion import smooth
 from PySide6.QtCore import QEvent
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QMouseEvent,QRegion
 A=Path('website/assets');want=sys.argv[1:] if __name__=='__main__' else ['nothing']
 def music(f,at=9):
     f.h.studio.forced=True;f.h.studio.ambient.offset=at;f.h.studio.ambient.start=time.monotonic();f.h.studio.ambient.playing=True;f.i.refresh()
@@ -214,7 +214,13 @@ class Desk(Film):
         p.restore();super().paint(p,z,i,x);p.save();p.scale(z,z)   # A widget that has just left the notch lies over it, as on a real desktop.
         for a in h.pops.on.values():
             if a.isVisible():p.save();p.translate(a.island().x(),a.island().y());a.shell(p);p.restore()
+        if h.box.i is i and i.view=='Command':self.words(p,z,i)
         p.restore()
+    def words(self,p,z,i):
+        """What is typed in the command box. In the app a window of its own holds it, over the first row of the notch."""
+        import command_box as c
+        e=self.h.box.field.edit;W,H=c.WIDE-c.LEFT-c.RIGHT,36;im=QImage(round(W*z),round(H*z),QImage.Format_ARGB32_Premultiplied);im.setDevicePixelRatio(z);im.fill(0);e.resize(W,H);q=QPainter(im);e.render(q,QPoint(),QRegion(),QWidget.DrawChildren);q.end()
+        p.save();p.setOpacity(clamp((i.w-c.WIDE+60)/50));p.drawImage(QRectF(self.focus-c.WIDE/2+c.LEFT,13,W,H),im);p.restore()
     def show_window(self,w,x,y):self.card=w;self.age=0.;self.corner=x,y;app.setCursorFlashTime(0);w.move(x,y);w.show();w.activateWindow();app.processEvents()
     def window(self,p,z):
         """A window of Drift with the frame Windows puts around it."""
@@ -283,6 +289,15 @@ def float_():
     f.seen=1;f.run(.1);f.glide((512,18),.5);f.open('Home');f.run(.75);f.glide('pop:Home',.45);f.run(.12);f.tap('pop:Home');f.run(.75)
     a=h.pops.on['Home'];b=a.island();f.glide((b.x()+190,b.y()+24),.5);f.run(.1);f.carry(a,(236,300),.95);f.run(.35)
     f.glide((512,18),.5);f.open('Timer');f.run(.6);f.glide('Start',.4);f.run(.06);f.tap('Start');f.run(.7);f.glide((800,380),.45);f.open('');f.seen=0;f.run(1.3);f.cut();poster(out,6.2);h.timer.stop();h.studio.ambient.playing=False;f.close()
+@scene
+def command_():
+    """Words in the command box: the start of an app, a sum, and a timer that then counts in the closed notch. The apps are examples, not those of this computer."""
+    f=Desk(size=(1240,390),zoom=1.6,backdrop=quiet('dunes'),character='moko',sensors=False);h=f.h;b=h.box;h.job=lambda *a:None;b.apps=[('Spotify','a'),('Notes','b'),('Photos','c')];b.asked=time.time()+1e6;app.setCursorFlashTime(0);f.run(.8,False);out=A/'command.mp4';f.record(out,crf=22,gop=600)
+    def write(text,hold):
+        for n,c in enumerate(text):b.field.edit.insert(c);b.typed(b.field.edit.text());f.run(.062*(1.7 if c==' ' else .8+.4*((n*7)%5)/4))
+        f.run(hold)
+    def wipe():b.field.edit.clear();b.typed('');f.run(.3)
+    f.run(.5);b.open(f.i);f.i.leaveAt=0;f.run(1.3);write('spot',1.);wipe();write('15% of 240',1.2);wipe();write('timer 10 minutes',.8);b.enter();f.i.leaveAt=0;f.run(2.);f.i.until=0;f.i.tick(time.time());f.run(2.8);f.cut();poster(out,5.1);readme(out,'command',820);h.timer.stop();f.close()
 # A few lines written for this film. They are no song.
 WORDS="""[00:36.2] Blue hour on the river bridge
 [00:39.4] I count the windows going by

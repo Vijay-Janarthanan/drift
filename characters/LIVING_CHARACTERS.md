@@ -338,6 +338,7 @@ We add it to the catalogue. How that works is under [Add one](README.md#add-one)
 | A leg covers the eyes in the walk | Four legs, big head | Turn the body less, or lift the leg on the far side higher |
 | Crumbs or specks round the figure | Left over from cutting or from fur | Look at one picture on white and on black, enlarged four times |
 | It takes for ever | Too many samples | 48, and `DRAFT=1` while you try |
+| Glasses sit beside the face, a scarf hangs off to one side | Drift does not know where the eyes are when a head looks to the side or has hair or a hat around it | Add the head to `SIGHT` in `app/story_portrait.py` and run `build/outfit_fit_test.py` |
 
 ## Finished characters to learn from
 

@@ -4,21 +4,24 @@
 from art import *
 from core import *
 from motion import smooth,clamp
-import limits,tasks
+import command_box,limits,tasks
 try:import yearview   # The pages of the year. Drift also starts without them.
 except Exception as ex:
     import report
     yearview=None;report.caught(ex,'yearview')
 from PySide6.QtCore import QRectF,QPointF,Qt
-views=('Tasks','Year','Tools','Devices','Phone','Prompter','AI usage')
+views=('Tasks','Year','Tools','Devices','Phone','Prompter','AI usage','Command')
 # These stay open when the pointer leaves. A script keeps running until it is closed.
-sticky=('Prompter','Phone')
+sticky=('Prompter','Phone','Command')
+# No message, volume bar or full screen app covers these. Somebody is reading or typing.
+alone=('Prompter','Command')
 def size(h,v):
     """Width and height of a page that depends on what it shows."""
     y=h.handy
     if v=='Tasks':n=len(h.o['tasks']);return 500,96+46*min(5,n)+(18 if n>5 else 6) if n else 232
     if v=='Year':return yearview.SIZE if yearview else (500,284)
     if v=='Prompter':return 540,206
+    if v=='Command':return h.box.size()
     if v=='Phone':return 500,254
     if v=='Devices':n=len(y.gear);return 500,102+37*min(4,n) if n else 232
     if v=='AI usage':return 500,206+(60 if h.o['ai'] and any(y.limits.rows.values()) else 0)
@@ -34,9 +37,11 @@ def draw(i,p,v,w,ht,k):
     h=i.h;o=i.o;y=h.handy;fg,mut,acc,bg=k.fg,k.mut,k.acc,k.bg;txt=k.txt
     if v=='Tasks':todo(i,p,w,ht,k);return
     if v=='Year':year(i,p,w,ht,k);return
+    if v=='Command':h.box.draw(i,p,w,ht,k);return
     if v=='Tools':
+        k.tile('Command',20,54,460,38,True,False,14);icon(p,41,73,'Search',col(acc),17);txt(60,54,300,38,command_box.HINT,13,mix(mut,fg,k.warm('Command')));key=command_box.KEYS.get(o['boxKey'],('',''))[1] if h.box.keys and not h.box.taken else '';key and k.right(300,54,166,38,key,11,mut)
         for j,(key,ic,name,val) in enumerate(tools(h)):
-            x=20+j%4*116;t=54+j//4*49;on=key=='Keep awake' and y.awake or key=='Phone' and y.phone.server
+            x=20+j%4*116;t=100+j//4*49;on=key=='Keep awake' and y.awake or key=='Phone' and y.phone.server
             k.tile(key,x,t,112,42,True,False,14)
             if on:rect(p,x,t,112,42,14,col(acc,.14))
             k.badge(x+8,t+8,26,ic)

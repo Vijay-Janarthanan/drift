@@ -190,6 +190,10 @@ class Preferences(CompanionPage,CataloguePage,MorePages,FindPage,QWidget):
         self.nearly('Opens','dwell',[(120,'Quickly'),(260,'Normally'),(700,'Slowly')],'How long you point before it opens.');self.nearly('Closes','delay',[(300,'Quickly'),(700,'Normally'),(2000,'Slowly')],'How long it waits after you move away.')
         self.pick('Starts on','pinned',[('','The widget I used last')]+[(k,tabname(k)) for k in tabs+[a for a in details if a not in ('Media','Companion')]],'Or press the pin next to the name of a widget.')
         self.switch('Open with '+(keys if WIN else 'the menu bar icon'),'hotkey','Works from any app.' if WIN else 'Global shortcuts are available on Windows for now.').row.words='shortcut hotkey keyboard keys key menu bar'
+        if WIN:
+            import command_box
+            box=self.pick('Open the command box with','boxKey',[*((k,t) for k,(_,t) in command_box.KEYS.items()),('Off','No shortcut')],' ');box.row.words='command box shortcut hotkey keyboard keys key launcher type search open app'
+            self.tip(box.row,lambda:'Another program uses these keys already. Choose others.' if self.h.box.taken else 'Type in the notch to open an app, set a timer or do a sum.')
         self.card('Time and date');self.switch('Show seconds','seconds');self.switch('Show AM and PM','ampm','With the 12-hour clock.')
         self.pick('Date','datefmt',[(k,now.strftime(v)) for k,v in dates.items()]);self.segments('Week starts on','weekstart',['Monday','Sunday'])
         self.card('Privacy');self.switch('Dot while an app listens or watches','sensors','Shows in the notch when the microphone or the camera is on.')
@@ -331,7 +335,7 @@ class Preferences(CompanionPage,CataloguePage,MorePages,FindPage,QWidget):
         self.card();show=self.button('What can I do with the notch?','Show me',lambda:tour(not any(w.isVisibleTo(self.sheets['About'].scroll.widget()) for w in self.tour)),'Pull it, scroll on it, drop files on it.')
         self.report_row();self.button('Quit Drift','Quit',QApplication.quit,danger=True)
         self.tour=[self.card()]
-        for a,b in (('Pull the notch down','Opens it. Pull further to move it somewhere else.'),('Scroll on the notch','Changes the volume. Hold Shift for brightness.'),('Drop files on the notch','Parks them in the Shelf.'),('Right-click','Shows placement and quick actions.')):self.group.add(a,None,b)
+        for a,b in (('Pull the notch down','Opens it. Pull further to move it somewhere else.'),('Scroll on the notch','Changes the volume. Hold Shift for brightness.'),('Drop files on the notch','Parks them in the Shelf.'),('Command box','Press the magnifying glass at the top and type, for example \u201cvolume 40\u201d or \u201ctimer 10 minutes\u201d.'),('Right-click','Shows placement and quick actions.')):self.group.add(a,None,b)
         def tour(on):
             show.setText('Hide' if on else 'Show me');[w.setVisible(on) for w in self.tour]
         self.tour[0].hide()

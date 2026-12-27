@@ -397,7 +397,6 @@ def _breath(p,t):
 
 
 def portrait(p,parts,x,base,unit,phase,turn,kinds,t,side,outfit,options):
-    from kinds import wear
     if not phase:
         t,turn = 1.4,0.
     hat = outfit and outfit.get('hat')
@@ -492,11 +491,10 @@ def portrait(p,parts,x,base,unit,phase,turn,kinds,t,side,outfit,options):
             p.drawRoundedRect(QRectF(1.4*yaw+j*3.4-2.75,-1.1,5.5,3.9),1,1)
         p.drawLine(QPointF(1.4*yaw-.8,.5),QPointF(1.4*yaw+.8,.5))
     if outfit:
-        if hat:
-            # The wardrobe's ears sit higher than this rounded helmet. Seat
-            # the hem on the shell instead of leaving air above the forehead.
-            outfit = {**outfit,'hat':{**hat,'y':5-len(hat['rows'])}}
-        wear(p,outfit,face)
+        # The wardrobe's ears sit higher than this rounded helmet. dress seats
+        # the hem on the shell instead of leaving air above the forehead.
+        from story_portrait import dress
+        dress(p,outfit,'iron-man',16,18,(1.2*yaw,.7,15))
     if not hat and choice=='Sprout':
         p.setPen(QPen(QColor('#41b98e'),.9))
         p.drawLine(QPointF(0,-8),QPointF(0,-11))

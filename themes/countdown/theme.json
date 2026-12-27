@@ -1,7 +1,7 @@
 {
  "id": "countdown",
  "name": "Year-End Countdown",
- "version": 1,
+ "version": 2,
  "about": "A mirror ball drops at the top of every hour.",
  "week": 52,
  "from": "12-27",
@@ -63,11 +63,12 @@
    }
   },
   "face": {
-   "x": 3,
-   "y": 6,
-   "rows": ["..Y........Y..", "YYYYY....YYYYY", "YKKKYYYYYYKKKY", ".YYYY....YYYY.", "..Y........Y.."],
+   "x": 2,
+   "y": 5,
+   "rows": [".YYYYY....YYYYY.", "YYKKKYY..YYKKKYY", "YKKWKKYYYYKKWKKY", "YKWKKKY..YKWKKKY", "YYKKKYY..YYKKKYY", ".YYYYY....YYYYY."],
    "colors": {
     "K": "#2a2233",
+    "W": "#ffffff",
     "Y": "#ffd35c"
    }
   }
@@ -83,10 +84,11 @@
    }
   },
   "flute": {
-   "rows": ["Y.Y.Y", ".Y.Y.", "YYYYY", "YWYYY", ".YYY.", "..Y..", "..Y..", ".YYY."],
+   "rows": ["G...G", "GWYYG", "GYYWG", "GYWYG", "GYYYG", ".GYG.", "..G..", "..G..", "..G..", ".GGG."],
    "colors": {
-    "W": "#ffffff",
-    "Y": "#ffd35c"
+    "G": "#c9dcec",
+    "W": "#fff6cf",
+    "Y": "#ffc93c"
    }
   }
  }

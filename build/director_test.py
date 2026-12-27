@@ -112,6 +112,9 @@ def events():
     assert set(director.snapshot()['unlocked'])==set(UNLOCKS)
     from unittest.mock import patch
     with patch('suit_director.time.localtime') as clock:
+        # The full hour before this one was announced already, whatever the real time is. Without it the test fails from 23:00 to midnight.
+        clock.return_value=SimpleNamespace(tm_hour=22,tm_min=59)
+        tick()
         clock.return_value=SimpleNamespace(tm_hour=23,tm_min=59)
         tick()
         clock.return_value=SimpleNamespace(tm_hour=0,tm_min=0)

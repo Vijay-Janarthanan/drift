@@ -26,7 +26,12 @@ def stamp(p,rows,tint,x,y,store,key=0):
 signs={}
 class Face:
     """Edges of a head in the pixels of its own drawing."""
-    def __init__(self,l,r,top,eye,mx,my,base):self.l,self.r,self.top,self.eye,self.mx,self.my,self.base=l,r,top,eye,mx,my,base;self.w=r-l
+    def __init__(self,l,r,top,eye,mx,my,base,ex=None,wide=None):
+        self.l,self.r,self.top,self.eye,self.mx,self.my,self.base=l,r,top,eye,mx,my,base;self.w=r-l
+        ex=(l+r)/2 if ex is None else ex;wide=self.w if wide is None else wide;self.el,self.er=ex-wide/2,ex+wide/2   # the face at the eyes, where a head looks to the side or has hair around it
+    def lens(self,gap,wide):
+        """Two glasses that fit between the edges of the face, however narrow it is: left, right and their width."""
+        w=min(wide,(self.er-self.el-2*gap)*.44);return self.el+gap,self.er-gap-w,w
 HEAD=Face(2,18,3,8,10,11,13)   # The head that signs without a body of their own are placed by.
 art=dict(
  note=['..xx.','..x.x','..x..','xxx..','xxx..'],pair=['.xxxx','.x..x','.x..x','xx.xx','xx.xx'],heart=['.x.x.','xxxxx','xxxxx','.xxx.','..x..'],
@@ -60,7 +65,7 @@ def glasses(kinds):return 'code' in kinds or 'design' in kinds or 'writing' in k
 def mouthed(kinds):return any(k in kinds for k in ('music','calls','eat','yawn','cheer','worried','water','nap','battery'))
 class Props:
     """Draws the props over a head. Painter units are the pixels of the head."""
-    def __init__(self,p,f,t,toy='#ff8fab',side=1,flip=False):self.p=p;self.f=f;self.t=t;self.toy=toy;self.side=side;self.flip=flip
+    def __init__(self,p,f,t,toy='#ff8fab',side=1,flip=False,bare=False):self.p=p;self.f=f;self.t=t;self.toy=toy;self.side=side;self.flip=flip;self.bare=bare   # bare: somebody else draws the sunglasses
     def b(self,x,y,w,h,c,a=1.):
         q=QColor(c)
         if a<1:q.setAlphaF(clamp(a))
@@ -138,7 +143,7 @@ class Props:
         if k<1:b(x+3*k,y+2+9*k*k,7.4,5,'#f1e9d8',1-k)
     # Fun
     def do_video(self):
-        f=self.f;b=self.b;t=self.t;e=f.eye-1;b(f.l+2,e,5,3,'#ff5d6c');b(f.r-7,e,5,3,'#48bdfb');b(f.l+1,e-.8,f.w-2,.9,'#f7f7fa');b(f.mx-1.2,e,2.4,.9,'#f7f7fa');b(f.l+2.6,e+.5,1,1,'#ffffff',.7);b(f.r-6.4,e+.5,1,1,'#ffffff',.7)
+        f=self.f;b=self.b;t=self.t;e=f.eye-1;l,r,w=f.lens(2 if f.er-f.el>14 else .6,5);z=3*min(1,w/4);b(l,e,w,z,'#ff5d6c');b(r,e,w,z,'#48bdfb');b(l-1,e-.8,r+w-l+2,.9,'#f7f7fa');b((l+r+w)/2-1.2,e,2.4,.9,'#f7f7fa');b(l+.6,e+.5,1,1,'#ffffff',.7);b(r+.6,e+.5,1,1,'#ffffff',.7)
         x,y=f.mx,f.base-2.6
         for j in range(4):b(x-4+j*2,y,2,4,'#ef5a5a' if j%2==0 else '#fffaf0')
         for j,q in enumerate((-3,-1,1,2.8)):self.o(x+q,y-.2-.5*(j%2),1.25,'#ffeeb8')
@@ -205,9 +210,10 @@ class Props:
         b(f.r-5,f.base+.2,2.6,2.4+.4*math.sin(self.t*4),'#e5484d')
         for j in range(5):k=(self.t*.36+j*.23)%1;self.g('flake',f.l-2+j*(f.w+4)/4+math.sin(self.t*1.6+j),f.top-4+(f.base-f.top+5)*k,'#ffffff',.45,1-k*.6)
     def do_sun(self):
-        f=self.f;b=self.b;t=self.t;e=f.eye-1;b(f.l+1.6,e,5.6,3.2,'#20222e');b(f.r-7.2,e,5.6,3.2,'#20222e');b(f.l+1,e-.4,f.w-2,.9,'#20222e');k=t%3/.7
-        if k<1:
-            for x in (f.l+2+4*k,f.r-6.8+4*k):b(x,e+.3,.9,2.4,'#ffffff',.75*math.sin(math.pi*k))
+        f=self.f;b=self.b;t=self.t;e=f.eye-1;l,r,w=f.lens(1.6 if f.er-f.el>14 else .6,5.6);k=t%3/.7;z=3.2*min(1,w/4)
+        if not self.bare:b(l,e,w,z,'#20222e');b(r,e,w,z,'#20222e');b(l-.6,e-.4,r+w-l+1.2,.9,'#20222e')
+        if k<1 and not self.bare:
+            for x in (l,r):b(x+.4+(w-1.6)*k,e+.3,.9,z-.8,'#ffffff',.75*math.sin(math.pi*k))
         x,y=f.r+2.4,f.top-1.8;self.o(x,y,1.7,'#ffd35c')
         for j in range(8):q=j*math.pi/4+t*.7;self.o(x+2.9*math.cos(q),y+2.9*math.sin(q),.42,'#ffd35c')
     def do_files(self):

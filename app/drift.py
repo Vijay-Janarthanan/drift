@@ -33,6 +33,8 @@ class Hub(QObject):
         self.windows={}
         from popout import Pops
         self.pops=Pops(self)
+        from command_box import CommandBox
+        self.box=CommandBox(self)
         self.live=Live(self)
         from relay import Relay,Signal
         self.Signal=Signal;self.relay=Relay(self);self.reminders=remind.Reminders(self);self.feed=[];self.load=(0,0)
@@ -91,7 +93,7 @@ class Hub(QObject):
         self.loop();self.pulse.start(200)
         self.hotkey=native.Hotkey(self.toggle) if native.Hotkey else None
         if self.hotkey:app.installNativeEventFilter(self.hotkey);self.hotkey.set(self.o['hotkey'])
-        self.handy.listen()
+        self.handy.listen();self.box.listen()
         app.aboutToQuit.connect(self.cleanup)
         QTimer.singleShot(950,self.prepare_text);QTimer.singleShot(1700,self.prepare_days)
         if not self.known:self.start=json.loads(json.dumps(self.o))   # What changes from here on, somebody has changed.
@@ -167,7 +169,7 @@ class Hub(QObject):
         if self.ledger:self.ledger.halt()
         self.cast.stop();self.words.stop();self.pops.stop();self.pins.close(self.clips)
         if self.hotkey:self.hotkey.set(False)
-        self.handy.close()
+        self.handy.close();self.box.stop()
         self.relay.listen(False)
         self.studio.ambient.close()
         self.live.stop()
@@ -396,11 +398,11 @@ class Hub(QObject):
         q=QMenu()
         self.populate(q,i)
         q.exec(point)
-        if not i.underMouse():i.showpanel('')
+        if not i.underMouse() and i.panel!='Command':i.showpanel('')
     def populate(self,q,i):
         q.clear()
         def add(k,fn):q.addAction(k,lambda checked=False:fn())
-        add('Open Home',self.openhome);add('Settings…',self.settings)
+        add('Open Home',self.openhome);add('Command box…',lambda:QTimer.singleShot(0,self,lambda:self.box.open(i if i and i.isVisible() else None)));add('Settings…',self.settings)
         add('Displays…',lambda:self.settings('Displays'))
         if i:
             live=self.live.menu(q.parent() if isinstance(q.parent(),Island) else i)
@@ -420,6 +422,7 @@ class Hub(QObject):
         if not screens:return
         for k,i in list(self.windows.items()):
             if i.scr not in screens or screen_id(i.scr)!=k:
+                if self.box.i is i:self.box.close(False)
                 i.close();i.deleteLater();del self.windows[k]
         for s in screens:
             if screen_id(s) not in self.windows:
@@ -428,11 +431,15 @@ class Hub(QObject):
                 s.geometryChanged.connect(self.refresh)
                 s.logicalDotsPerInchChanged.connect(self.refresh)
         self.visibility()
+    def allowed(self):
+        """The displays that show a notch, by name."""
+        o=self.o;s=self.app.screenAt(QCursor.pos());out=displays(o['mode'],list(self.windows),o['selected'],screen_id(self.app.primaryScreen()),screen_id(s) if s else '',self.active)
+        return out+[k for k,i in self.windows.items() if i is self.box.i and k not in out]   # Not taken away while somebody types in it.
     def visibility(self):
-        o=self.o;s=self.app.screenAt(QCursor.pos())
-        enabled=displays(o['mode'],list(self.windows),o['selected'],screen_id(self.app.primaryScreen()),screen_id(s) if s else '',self.active)
+        enabled=self.allowed()
         for k,i in self.windows.items():
-            vis=k in enabled and (k not in self.full or i.panel=='Prompter') and time.time()>=self.hidden
+            i.wanted=i.wanted and bool(i.panel or i.hud)
+            vis=k in enabled and (k not in self.full or i.panel in ('Prompter','Command') or i.wanted) and time.time()>=self.hidden
             if i.isVisible()!=vis:
                 if vis:i.refresh();i.show()
                 else:i.hide();i.showpanel('')
@@ -581,7 +588,7 @@ class Hub(QObject):
             self.job('bright:'+i.name,lambda:native.brightness(d*5,index))
         else:self.job('vol:'+i.name+':'+str(time.time()),lambda:native.volume('mute' if d=='mute' else d*2))
     def meter(self,i,k):
-        if i and i.isVisible() and i.panel!='Prompter':
+        if i and i.isVisible() and i.panel not in ('Prompter','Command'):
             i.hud=k;i.until=time.time()+1.6;i.refresh()
     @Slot(str,object,object)
     def receive(self,k,v,err):
@@ -594,6 +601,7 @@ class Hub(QObject):
             else:self.clips=self.pins.merge(v or [] if self.o['clipboard'] else [],self.clips);self.refresh()
             return
         if self.handy.receive(k,v,err):self.refresh();return
+        if self.box.receive(k,v,err):return
         if k=='forecast':self.studio.got_weather(v,err)
         elif k=='lyrics' and self.o['lyrics']:
             self.studio.got_lyrics(v,err)
@@ -698,7 +706,7 @@ class Hub(QObject):
         if self.ready('copied',1) and native.clip_seq()!=self.seen:self.clip()
         if self.ready('focus',.8):
             (l,t,r,b),name,normal,self.idle,dnd=native.foreground(o['notice'])
-            self.full.clear()
+            full=set()
             self.context=''
             if o['notice']:
                 for label,apps in [('code','code pycharm studio terminal powershell iterm codex'),('calls','zoom teams facetime discord'),('design','figma photoshop illustrator'),('video','vlc quicktime'),('music','music spotify'),('writing','word writer notes notepad'),('game','steam minecraft roblox epicgames')]:
@@ -706,7 +714,8 @@ class Hub(QObject):
             for s in self.app.screens():
                 g=s.geometry();d=s.devicePixelRatio() if WIN else 1
                 if g.x()<=(l+r)/2<g.x()+g.width()*d and g.y()<=(t+b)/2<g.y()+g.height()*d:self.active=screen_id(s)
-                if o['fullscreen'] and normal and l<=g.x() and t<=g.y() and r>=g.x()+g.width()*d and b>=g.y()+g.height()*d:self.full.add(screen_id(s))
+                if o['fullscreen'] and normal and l<=g.x() and t<=g.y() and r>=g.x()+g.width()*d and b>=g.y()+g.height()*d:full.add(screen_id(s))
+            if not self.box.i:self.full=full   # The command box is in front of the full screen app now, which is still there.
             if self.resting<=now:self.resting=0.
             self.held=o['quiet'] or dnd or bool(self.full) or self.context=='calls';self.quiet=self.held or self.hushed()
             self.visibility()

@@ -180,6 +180,18 @@ CWWCWWWWWCWWC    -               -       -       -       -
 .CWWWWWWWWWC.    -               -       -       -       -
 .CCCCCCCCCCC.    -               -       -       -       -
 ''')
+# A champagne glass: clear glass, golden drink and a few bubbles.
+A('flute','''
+G...G
+GWYYG
+GYYWG
+GYWYG
+GYYYG
+.GYG.
+..G..
+..G..
+..G..
+.GGG.''',G='#c9dcec',Y='#ffc93c',W='#fff6cf')
 art['petalm']=dict(rows=art['petal']['rows'],colors=dict(P='#ffab2e',W='#ffe0a0',p='#e07a18'));art['petalr']=dict(rows=art['petal']['rows'],colors=dict(P='#f0616d',W='#ffc9c9',p='#c23a4a'));art['bannert']=dict(rows=art['banner']['rows'],colors=dict(M='#2cc4c0'));art['bannero']=dict(rows=art['banner']['rows'],colors=dict(M='#ff9340'));A('sparkler','.Y.\nYWY\n.Y.\n.A.\n.A.\n.A.\n.A.\n.A.');art['dot']=dict(rows=['.W.','WWW','.W.'],colors=dict(W='#ffffff'))
 for n,c in (('gumb','#63c7ff'),('gumy','#ffd35c')):art[n]=dict(rows=art['gumdrop']['rows'],colors=dict(M=c,W='#ffffff',m=c))
 # Clothes. Hats sit on the head, the others are centred on the eyes or under the chin.
@@ -488,11 +500,12 @@ RRRRRRRRR.WW
 WWWWWWWWWWW.
 wwwwwwwwwww.''')
 H('glam','''
-..Y........Y..
-YYYYY....YYYYY
-YKKKYYYYYYKKKY
-.YYYY....YYYY.
-..Y........Y..''','face')
+.YYYYY....YYYYY.
+YYKKKYY..YYKKKYY
+YKKWKKYYYYKKWKKY
+YKWKKKY..YKWKKKY
+YYKKKYY..YYKKKYY
+.YYYYY....YYYYY.''','face')
 H('souwester','''
 ....YYYYYY....
 ..YYYYYYYYYY..

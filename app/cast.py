@@ -147,7 +147,7 @@ class Character:
             k='head-bare' if self.small and outfit and outfit.get('hat') and self.parts.can('head-bare','head-bare-shut') else 'head'
             self.parts.draw(p,k+'-shut' if shut else k)
         else:(self.small if self.small and outfit and outfit.get('hat') else self.head).draw(p,self.blink if shut else None)
-        self.clothed(p,outfit)
+        self.clothed(p,outfit,bool(self.parts and self.parts.living))   # cloth, as on his body on the rope
     def clothed(self,p,outfit,soft=False):
         """The outfit alone, over a head that is already there."""
         if outfit:
@@ -1275,7 +1275,7 @@ def portrait(p,look,x,base,unit,phase=0.,turn=0,kinds=(),t=0.,side=1,outfit=None
     if (look.body=='sprite' and look.parts and look.parts.clips
             and look.parts.extra['head'].get('dedicated')==1):
         import story_portrait
-        story_portrait.imported(p,look.parts,x,base,unit,phase,turn,kinds,t,side,outfit,options)
+        story_portrait.imported(p,look.parts,x,base,unit,phase,turn,kinds,t,side,outfit,options,look.id)
         return
     if armour.layers(look):
         import suit_views

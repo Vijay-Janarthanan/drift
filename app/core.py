@@ -10,7 +10,7 @@ defaults=dict(mode="All displays",selected=[],positions={},theme="Dark",scale=10
               clipboard=False,ai=False,aiPeriod=1,alerts=False,limit=10,water=0,goal=8,date="",drink=0,rest=0,eyes=0,
               start=8,end=22,minutes=25,breaklen=5,born=time.time(),meals=0,smart=True,
               pause=0,clock24=True,quiet=False,sensors=True,hotkey=True,look=2,
-              seconds=False,ampm=True,datefmt='Mon 14',weekstart='Monday',unit='Celsius',
+              seconds=False,boxKey='Enter',ampm=True,datefmt='Mon 14',weekstart='Monday',unit='Celsius',
               left='Time',center='Companion',right='Date',idlew=196,idleh=36,corner=30,shoulders=True,shadow=True,glow=True,
               speed='Normal',bounce='Subtle',grow=True,accentc='#85e6ca',yearTab=1,tabs=['Year','Timer','Tasks','Notes','Shelf','Clipboard','Tools'],
               covers=False,musicPill=True,timerPill=True,claude=True,limitsLine=False,codex=False,signalSecs=10,signalPlace='Beside',signalFold='Show, then fold',

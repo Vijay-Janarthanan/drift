@@ -91,10 +91,10 @@
   {
    "id": "countdown",
    "name": "Year-End Countdown",
-   "version": 1,
-   "file": "packs/countdown-1.zip",
-   "sha256": "89a0d423db1eb15ae1550756b0deee1b8cf6be82128da35e1eaf49fd190f571f",
-   "size": 875
+   "version": 2,
+   "file": "packs/countdown-2.zip",
+   "sha256": "51ab78bccd31ce216628d30014f8dbda9eddac0ae6efc4589afc356209d86006",
+   "size": 909
   },
   {
    "id": "critters",

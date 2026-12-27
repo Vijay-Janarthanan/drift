@@ -11,6 +11,7 @@ from ctypes import c_void_p
 from PySide6.QtCore import QEventLoop,QPoint,QPointF
 from PySide6.QtGui import QWheelEvent
 turned=[];songs=[]
+sound=native.volume
 native.volume=lambda d:(turned.append(d) if d else None,(42,False))[1]
 native.media=lambda k=None,v=0:{}
 native.keypress=lambda:[]
@@ -129,6 +130,29 @@ if hasattr(preferences,'places'):   # The short Settings, since 1.7.1.
     p.open('General');p.find.edit.setText('music');wait(500);found=p.borrowed
     p.grab().save(str(shots/'settings-search.png'));check('the search brings the switches',p.searching and len(found)>=2,len(found))
     p.find.edit.clear();wait(300);check('and gives them back',not p.searching and p.at=='General',p.at);p.close();wait(200)
+if hasattr(h,'box'):   # The command box, since 1.8.
+    subprocess.run(['open','-a','Finder']);wait(900);h.change('hover',False);h.box.open(i);wait(1200);f=h.box.field
+    check('the command box opens in the notch',i.panel=='Command' and f.isVisible() and i.island().contains(f.geometry()),(i.panel,f.geometry(),i.island()))
+    check('and takes the keyboard',AppKit.NSApp.isActive() and f.isActiveWindow() and f.edit.hasFocus(),(AppKit.NSApp.isActive(),f.isActiveWindow()));check('it lies above the notch',frame(f).level()>=frame(i).level(),(frame(f).level(),frame(i).level()))
+    for _ in range(40):
+        if h.box.apps:break
+        wait(100)
+    names=[a for a,_ in h.box.apps or []];check('it knows the programs of this Mac','Safari' in names and len(names)>15,names[:20]);h.box.fill('safari');id=dict(h.box.apps or {}).get('Safari');began=time.time()
+    while time.time()-began<8 and not h.box.icons.get(id):wait(100)
+    print(f'     the icon came after {time.time()-began:.1f} s',flush=True)
+    if not h.box.icons.get(id):   # The app hides the reason, as it would name the program in the log.
+        try:began=time.time();print('     asked directly:',native.app_picture(id),f'{time.time()-began:.2f} s',flush=True)
+        except Exception as ex:print('     asked directly:',type(ex).__name__,ex,flush=True)
+    check('with their icons',h.box.rows and h.box.rows[0].do==('open',id) and h.box.icons.get(id) is not None and not h.box.icons[id].isNull(),h.box.rows);Path('shots').mkdir(exist_ok=True);i.grab().save('shots/command.png');f.grab().save('shots/command-text.png')
+    h.box.close();wait(700);check('closing gives the keyboard back',not i.panel and not f.isVisible() and not AppKit.NSApp.isActive(),(i.panel,AppKit.NSApp.isActive()))
+    native.foreground();AppKit.NSApp.activateIgnoringOtherApps_(True);wait(700);h.box.open(i);wait(900);f.close();wait(900)   # A click on the notch may have brought Drift to the front before the box opens. Closing the text alone closes all of it.
+    check('also when Drift was in front already',not i.panel and not AppKit.NSApp.isActive(),(i.panel,AppKit.NSApp.isActive()))
+    if os.environ.get('CI'):   # On a computer of its own only: it opens an app and changes the sound.
+        h.box.open(i);wait(700);h.box.fill('calculator');wait(200);h.box.enter();wait(4000)
+        check('an app starts',subprocess.run(['pgrep','-x','Calculator'],capture_output=True).returncode==0);subprocess.run(['pkill','-x','Calculator'])
+        for name,fn in (('volume_to',lambda:native.volume_to(40)),('mute',lambda:native.mute(True)),('unmute',lambda:native.mute(False))):   # What it really is afterwards. A Mac without a loudspeaker cannot say.
+            try:fn();print('    ',name,sound(0))
+            except Exception as ex:print('    ',name,'is not possible on this Mac:',type(ex).__name__)
 h.cleanup()
 if front:=re.search(r'="([\w.-]+)"',front):subprocess.run(['open','-b',front[1]])
 print('FAILED' if bad else 'Drift behaves on this Mac',flush=True);os._exit(bool(bad))

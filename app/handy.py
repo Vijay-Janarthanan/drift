@@ -89,10 +89,11 @@ class Handy(QObject):
     def changed(self,k):
         if k in ('downloads','browserKey'):self.downloads.sync()
         if k=='readKey':self.listen()
+        if k=='boxKey':self.h.box.listen()
         if k=='hideShare':self.guard()
     def card(self,title,sub='',seconds=3.5,symbol='Info'):
         i=self.h.current()
-        if i and i.panel!='Prompter':i.card(title,sub,seconds=seconds,symbol=symbol)
+        if i:i.card(title,sub,seconds=seconds,symbol=symbol)
     def say(self,kind,source,title,body='',icon='',buttons=(),act=None,seconds=0):
         s=self.h.Signal(kind,source,title,body,seconds=seconds or max(8,self.o['signalSecs']));s.icon=icon;s.buttons=buttons;s.act=act;self.h.relay.push(s);return s
     def panel(self,k):return any(i.panel==k and i.isVisible() for i in self.h.notches())
@@ -131,7 +132,7 @@ class Handy(QObject):
             try:self.hiding=bool(self.h.sensors[0] if self.o['sensors'] else WIN and native.sensors()[0]) or bridge.recorded()
             except OSError:pass
         for a in QApplication.topLevelWidgets():
-            if not isinstance(a,Overlay) or not a.isVisible():continue
+            if not (isinstance(a,Overlay) or getattr(a,'veiled',False)) or not a.isVisible():continue
             on=self.hiding or getattr(a,'panel','')=='Prompter';key=int(a.winId())
             if self.veiled.get(key,False)!=on:bridge.veil(a,on);self.veiled[key]=on
     # ---- copy text from the screen

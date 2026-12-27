@@ -16,17 +16,17 @@ details=['Media','Lyrics','Companion','Weather','Inbox','Calendar','System','AI 
 headed=set(tabs+details)
 sizes={k:(500,244) for k in headed}
 sizes.update({k:(500,276) for k in ('Notes','Tasks','Shelf','Clipboard','Inbox')})
-sizes.update(Timer=(500,252),Tools=(500,262),Lyrics=(500,378),Calendar=(500,282),Weather=(500,268),System=(500,258))
+sizes.update(Timer=(500,252),Tools=(500,308),Lyrics=(500,378),Calendar=(500,282),Weather=(500,268),System=(500,258))
 sizes['Year']=(500,284);sizes['AI usage']=(500,206);sizes['Alerts']=(500,196);sizes['Battery']=(500,196)
 sizes.update(Prompter=(540,206),Video=(396,302),Live=(164,36),Idle=(196,36),Playing=(300,36),Focus=(206,36),Sound=(300,48),Light=(300,48),
     Card=(392,68),Drop=(330,84),Tuck=(54,36))
 BEACON=404
-tips={'Home':'Music','Source':'Choose the player','Output':'Sound output','Water':'Log a glass of water','Companion':'Your companion','Pet':'Give it a pat','Feed':'Give it a treat','Play':'Play with it','Play video':'Play or pause','play':'Play or pause','previous':'Previous song','next':'Next song',
+tips={'Command':'Open apps, set timers, do sums','Home':'Music','Source':'Choose the player','Output':'Sound output','Water':'Log a glass of water','Companion':'Your companion','Pet':'Give it a pat','Feed':'Give it a treat','Play':'Play with it','Play video':'Play or pause','play':'Play or pause','previous':'Previous song','next':'Next song',
     'Favorite':'Save this song','Live video':'Video in the notch','Lyrics':'Lyrics','Lyrics notch':'The line being sung, always in sight','Weather':'Weather','Calendar':'Calendar','Shelf':'Shelf for files','Clipboard':'Clipboard history',
     'Tools':'More tools','Notes':'Notes','Tasks':'Tasks','Timer':'Timer','Settings':'Settings','New':'Add one','Search':'Search','Focus task':'Choose what to focus on','\u2212':'Less time','-':'Less time','+':'More time','Start':'Start or pause',
     'Earlier':'The month before','Later month':'The month after','City':'Choose a city','Later':'More','Find cover':'Look for the cover picture'}
 # Compact views stretch with the notch. Panels keep their layout and are revealed by it.
-fluid=('Idle','Playing','Focus','Live','Tuck','Sound','Light','Card')
+fluid=('Idle','Playing','Focus','Live','Tuck','Sound','Light','Card','Command')
 # The overlay window keeps one size so a resize never reaches the compositor. Transparent pixels pass clicks through.
 BOX=(1400,600)
 def clock(n):
@@ -60,7 +60,7 @@ class Island(Overlay):
         self.video_rect=QRectF()
         self.panel=self.hud=self.hot=self.pressed=self.aiTool='';self.pointer=None;self.told=''
         self.text=self.sub=self.action=self.symbol=''
-        self.until=self.hoverAt=self.leaveAt=self.pressAt=0
+        self.until=self.hoverAt=self.leaveAt=self.pressAt=0;self.wanted=False   # wanted: it shows something the command box was asked for, also over a full screen app.
         self.sw_,self.sh_=Spring(196),Spring(36)
         self.tabl_,self.tabr_=Spring(186),Spring(220)
         self.gap_,self.bw_,self.tall_=Spring(0),Spring(84),Spring(34)
@@ -139,6 +139,7 @@ class Island(Overlay):
             box=box.toAlignedRect()
         if self.geometry()!=box:self.setGeometry(box)
         self.off=QPointF((area.x()-box.x())/self.zoom+12,(area.y()-box.y())/self.zoom+10)
+        if self.h.box.i is self:self.h.box.place()
     def island(self):
         """Visible island in screen coordinates."""
         z=self.zoom
@@ -200,7 +201,7 @@ class Island(Overlay):
         self.new=None
         x=self.tabspot(v)
         if x:
-            was=(self.tabl_.to+self.tabr_.to)/2;half=20 if v=='Year' else 17 if self.stride>33 else 16   # Four digits are wider than a picture.
+            was=(self.tabl_.to+self.tabr_.to)/2;half=20 if v=='Year' else 17 if self.stride>33 else 16 if self.stride>31 else 14   # Four digits are wider than a picture.
             if x!=was:self.dir=1 if x>was else -1
             self.tabl_.to,self.tabr_.to=x-half,x+half
             if not live or self.was not in headed:self.tabl_.snap();self.tabr_.snap()
@@ -327,7 +328,7 @@ class Island(Overlay):
             'Volume':lambda:(f'{h.vol}%','Mute' if h.muted else 'Sound'),'Next task':lambda:(next((o['tasks'][n][0][:22] for n in tasks.order(o['tasks'],dt.datetime.now()) if not tasks.ticked(o['tasks'][n],dt.datetime.now())),'No tasks'),'Todo')}[k]()
         return QFontMetricsF(font(12 if ic or k=='Date' else 13,True)).horizontalAdvance(text)+(20 if ic else 0),text,ic
     @property
-    def stride(self):return 38 if len(self.tabs)<8 else 33   # From one tab to the next. All of them have to leave room for the name.
+    def stride(self):return min(38,int(264/(len(self.tabs)+.5)))   # From one tab to the next. All of them have to leave room for the name and its three buttons.
     def tabspot(self,v):
         if v not in headed:return 0
         k='Home' if v in ('Media','Lyrics') else 'Tools' if v in details else v
@@ -397,7 +398,7 @@ class Island(Overlay):
         self.repaint_area()
     def showpanel(self,k):
         if k!=self.panel and not self.h.pops.out(k):self.h.studio.search.pop(k,None)
-        if k:self.raise_()   # A widget may lie over it.
+        if k:native.lift(self)   # A widget may lie over it.
         if k!=self.panel:self.aiTool=''
         if k=='Weather' and self.o['city'] and not self.h.studio.weather:self.h.studio.fetch_weather()
         if k=='Lyrics' and k!=self.panel:self.h.studio.lyric_next=0.   # Somebody wants to see them, so what could not be loaded is asked for at once.
@@ -410,15 +411,16 @@ class Island(Overlay):
         self.leaveAt=time.time()+2 if k and not self.inside and k not in panels.sticky else 0
         self.refresh()
         self.h.read_panel()
-        self.h.live.sync()
+        self.h.live.sync();self.h.box.sync(self)
         if k=='Year':QTimer.singleShot(400,self,lambda:self.panel=='Year' and self.h.prepare())   # Whoever stays a moment may open the day.
     def card(self,title,sub='',action='',seconds=4,symbol=''):
-        if self.panel=='Prompter':return
+        if self.panel=='Command':self.h.box.hold(title,sub,action,seconds,symbol)
+        if self.panel in panels.alone:return
         self.hud='Card'
         self.text,self.sub,self.action=title,sub,action
         self.symbol=symbol or {'Drank it':'Water','Take break':'Timer','Dismiss':'Sun','Battery':'Battery','Shelf':'Shelf','Settings':'Settings','Inbox':'Mail','Timer':'Timer','Alerts':'Alerts'}.get(action,'Info')
         self.until=time.time()+seconds
-        self.raise_();self.refresh()
+        native.lift(self);self.refresh()
     def leave(self):
         self.inside=False
         self.hoverAt=0
@@ -648,6 +650,7 @@ class Island(Overlay):
         if head=='player':
             who=next((a for a in self.h.track.get('players') or [] if a['id']==rest),None);return f"Play {who['app']}" if who else 'Play this one'
         if head in ('prompt','phone'):return {'slower':'Slower','faster':'Faster','restart':'From the start','edit':'Edit the text','play':'Play or pause','link':'Copy the address'}.get(rest,rest.capitalize())
+        if head=='cmd':return 'Close' if rest=='close' else ''
         if head=='Line':return 'Jump to this line'
         if head=='file':return 'Right-click to convert or open'
         if head=='remove':return 'Remove from the shelf'
@@ -687,6 +690,7 @@ class Island(Overlay):
         self.roll=(0,self.roll[1]+n)
         if not self.turned and abs(self.roll[1])>=60:self.turned=True;self.ask('turn',-1 if self.roll[1]>0 else 1)
     def wheelEvent(self,e):
+        if self.panel=='Command':return
         if self.view=='Year' and self.point(e).y()>=46 and not e.modifiers()&Qt.ShiftModifier:self.leaf(e);return
         d=e.angleDelta()
         if self.panel!='Prompter' and (not e.pixelDelta().isNull() or e.phase()!=Qt.NoScrollPhase):d=self.swipe(e)
@@ -722,7 +726,7 @@ class Island(Overlay):
         e.setDropAction(Qt.CopyAction);e.accept()
         self.pages=1
         self.page=0
-        self.sh_.vel+=260;self.sw_.vel-=320;self.h.act('files',2.5)
+        self.sh_.vel+=260;self.sw_.vel-=320;self.h.act('files',2.5);self.hud='';self.refresh()
         self.card(f'{len(self.h.files)-old} added to Shelf','Original files stay in place','Shelf',1.9)
     parts=('page','open','more','add','tick','do','set','thing','habit','home','list','spend','jar','bill','day','step','goal')   # What can be pressed on the pages of the year.
     def press(self,key):
@@ -759,7 +763,7 @@ class Island(Overlay):
             j=int(k[6:])
             if j<len(h.feed):e=h.feed[j];native.show_app(e[1],e[3] if len(e)>3 else '')
             return
-        if h.handy.action(self,k,x) or h.studio.action(self,k,x):return
+        if h.box.action(self,k) or h.handy.action(self,k,x) or h.studio.action(self,k,x):return
         if k=='Displays':h.settings('Displays')
         elif k=='Companion settings':h.settings('Companion')
         elif k=='Choose one':h.settings('Characters')
@@ -1263,6 +1267,10 @@ class Island(Overlay):
                 hit(k,x-11,13,22,26)
                 if held or warm(k):rect(p,x-11,15,22,22,7,col(acc if held else fg,.16 if held else .1*warm(k)))
                 icon(p,x,26,ic,col(acc if held else mix(mut,fg,warm(k))),14*(1+pop(self.age(k))))
+            if v!='Tools':   # That page has the whole line.
+                hit('Command',183,13,22,26)
+                if warm('Command'):rect(p,183,15,22,22,7,col(fg,.1*warm('Command')))
+                icon(p,194,26,'Search',col(mix(mut,fg,warm('Command'))),15*(1+pop(self.age('Command'))))
             on='Home' if v in ('Media','Lyrics') else 'Tools' if v in details else v
             row=self.tabs+['Settings']
             for j,k in enumerate(row):
@@ -1596,7 +1604,7 @@ def blocks(v,w,h):
     if v in ('Tasks','Notes','Clipboard','Shelf','Inbox','Alerts'):
         if h==232:return [R(0,44,w,44),R(0,88,w,60),R(0,148,w,h-148)]
         rows=max(0,math.ceil((h-88-14)/37));return [R(0,44,w,44)]+[R(0,88+37*j,w,37 if j<rows-1 else max(1,h-88-37*j)) for j in range(max(1,rows))]
-    if v=='Tools':return [R((0,134,250,366)[c],50+49*r,(134,116,116,w-366)[c],49 if r<3 else h-197) for r in range(4) for c in range(4)]
+    if v=='Tools':return [R(0,44,w,52)]+[R((0,134,250,366)[c],96+49*r,(134,116,116,w-366)[c],49 if r<3 else h-243) for r in range(4) for c in range(4)]
     if v=='Timer':return [R(0,44,158,154),R(158,44,166,154),R(324,44,w-324,154),R(0,198,w,h-198)]
     if v=='Weather':return [R(0,44,w,64),R(0,108,w,h-146),R(0,h-38,w,38)]
     if v=='Calendar':return [R(0,44,292,42),R(0,86,292,h-86),R(292,44,w-292,h-44)]

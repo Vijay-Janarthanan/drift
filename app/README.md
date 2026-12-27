@@ -21,6 +21,7 @@ Drift is a notch at the top of your screen. It opens under the pointer and folds
 - **Open it:** move the pointer to the notch, or click it if you chose that in Settings, General. Move away and it folds.
 - **Menu:** right-click the notch for settings, live video, displays and Quit. The tray icon does the same.
 - **Tabs:** press one, or change what is there under Settings, Notch, **Widgets inside it**. Music is always there.
+- **Command box:** press the magnifying glass at the top, or Ctrl + Alt + Enter on Windows, and type what you want. See [Command box](#command-box).
 - **Volume:** scroll over the notch. Hold Shift to change the brightness where the screen supports it.
 - **Files:** drag them onto the notch to park them. Drag them out, show them in their folder, copy the path or make a ZIP. Removing one from the shelf never deletes the file.
 - **Hanging character:** grab it and throw it. A click makes it wave.
@@ -118,6 +119,27 @@ Open **Tasks** in the notch and press **New task**. Write a sentence, for exampl
 A second notch reminds you. A task that repeats has **Done**, **Later** and **Skip today**. One that is still ahead has **Done**, **Later** and **Focus now**. When the time has passed you get **Done**, **Tomorrow** and a later time, such as **Move to 18:00**. A reminder waits while you are in a call or a full-screen app, or away from the computer. Quiet mode keeps it in the inbox.
 
 The task window does not know rhythms such as `every 2 days`, and it tells you so. Use a plant or a chore in the planner for those.
+
+<a id="command-box"></a>
+
+## Command box
+
+Press the magnifying glass at the top of the open notch, the line at the top of **Tools**, or **Command box** in the right-click menu. On Windows, **Ctrl + Alt + Enter** opens it from any app, also over a full-screen one. Type a few words and press Enter. The arrow keys choose another line, and Esc closes the box.
+
+| Type | What happens |
+| --- | --- |
+| `spotify` or `open spotify` | Opens the app. The start of a name is enough. For a word that is also a widget, such as `calendar`, say `open calendar` |
+| `open downloads`, `youtube.com` | Opens a folder of yours, or an address in your browser |
+| `timer 10 minutes`, `focus 50`, `break` | Starts the timer. `pause timer` and `stop timer` work too |
+| `volume 40`, `volume up 20`, `mute`, `brightness 60` | Changes the sound or the light |
+| `15% of 240`, `(3+4)*5`, `sqrt 81` | Shows the answer at once. Enter copies it |
+| `remind me to call Mum tomorrow at 5`, `note the blue door` | Adds a task or a note |
+| `next song`, `pause`, `keep awake for 2 hours` | Music, and keeping the computer awake |
+| `weather`, `clipboard`, `settings size` | Opens a widget, or finds a setting |
+
+When nothing fits, Drift offers to add the words as a task. It does that only if you choose the line. What you type stays on your computer.
+
+To use other keys, or none, go to Settings, General, More options, **Open the command box with**. Drift tells you there when another program already took the keys. While Drift runs, the keys belong to it, so choose others if you use them in Word or another program.
 
 <a id="widgets"></a>
 
@@ -323,6 +345,7 @@ The files are not encrypted, apart from the two in the table. Whoever can open y
 | Notch, widgets, tasks, lyrics, characters and themes | Yes | Yes |
 | The tab named after the year | Yes | Yes, with Now, Habits, Health, Week and Year. Home, Goals and Money are filled in the planner window |
 | The planner window | Yes | No. The button in the tab opens your tasks |
+| Command box | Yes | Yes, with the magnifying glass and the menu |
 | Copy text from the screen | Yes | No |
 | Shortcuts that work in any app | Yes | No |
 | Start at sign-in from the settings of Drift | Yes | No. Add Drift under Login Items in the settings of macOS |

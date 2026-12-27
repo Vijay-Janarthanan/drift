@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt,QPoint,QUrl,QTimer,QFileInfo
 from PySide6.QtGui import QCursor,QDesktopServices,QPixmap,QIcon,QColor
 from PySide6.QtWidgets import (QApplication,QDialog,QLabel,QLineEdit,QPlainTextEdit,QDialogButtonBox,QVBoxLayout,
     QHBoxLayout,QMenu,QFileDialog,QFileIconProvider,QCheckBox,QMessageBox,QListWidget,QPushButton)
-import native,tasks
+import command,native,tasks
 from lyrics import parse as timed
 from front import front,pick
 ROOT=Path(__file__).resolve().parent
@@ -284,7 +284,7 @@ class Studio:
                 t.start(n*60,'Break');h.refresh()
                 self.notice('Focus complete',f'{n}-minute break started')
                 return
-        self.notice(t.label+' complete','Take a moment to stretch')
+        self.notice(*(('Time is up',command.span(t.total)) if t.label=='Timer' else (t.label+' complete','Take a moment to stretch')))
         t.stop();h.refresh()
     def degrees(self,c):return f"{c*9/5+32 if self.o['unit']=='Fahrenheit' else c:.0f}°"
     def fetch_weather(self):

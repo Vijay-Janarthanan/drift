@@ -113,6 +113,56 @@ if WIN:
         n=max(0,min(100,sbc.get_brightness(display=index)[0]+delta))
         sbc.set_brightness(n,display=index)
         return n
+    def volume_to(level):
+        from pycaw.pycaw import AudioUtilities
+        endpoint=AudioUtilities.GetSpeakers().EndpointVolume;endpoint.SetMute(False,None);endpoint.SetMasterVolumeLevelScalar(min(1,max(0,level/100)),None)
+        return round(endpoint.GetMasterVolumeLevelScalar()*100),False
+    def mute(on):
+        from pycaw.pycaw import AudioUtilities
+        endpoint=AudioUtilities.GetSpeakers().EndpointVolume;endpoint.SetMute(bool(on),None)
+        return round(endpoint.GetMasterVolumeLevelScalar()*100),bool(endpoint.GetMute())
+    def brightness_to(n,index):
+        import screen_brightness_control as sbc
+        n=max(0,min(100,n));sbc.set_brightness(n,display=index)
+        return n
+    # ---- programs, as the Start menu lists them
+    def apps():
+        """Name and id of everything in the Start menu. For a thread of the pool: it takes about half a second."""
+        import comtypes.client
+        items=comtypes.client.CreateObject('Shell.Application',dynamic=True).NameSpace('shell:AppsFolder').Items();out=[]
+        for j in range(items.Count):
+            a=items.Item(j);name,id=a.Name,a.Path
+            if name and id:out.append((name,id))
+        return out
+    def launch(id):os.startfile('shell:AppsFolder\\'+id)
+    def pixels(data,wide,tall,line):
+        """A picture from the bytes of Windows. Where a color is stronger than its pixel is visible, the colors are the full ones. Read the other way they leave specks along the edge."""
+        from PySide6.QtGui import QImage
+        full=any(max(data[a],data[a+1],data[a+2])>data[a+3] for y in range(tall) for a in range(y*line,y*line+wide*4,4))
+        im=QImage(data,wide,tall,line,QImage.Format_ARGB32 if full else QImage.Format_ARGB32_Premultiplied);return im.convertToFormat(QImage.Format_ARGB32_Premultiplied) if full else im.copy()
+    def app_picture(id):
+        """The icon of a program as a picture, or None. It takes a few hundredths of a second, so not in the main thread."""
+        import comtypes
+        from PySide6.QtCore import Qt
+        class Size(c.Structure):_fields_=[('cx',c.c_long),('cy',c.c_long)]
+        class Factory(comtypes.IUnknown):
+            _iid_=comtypes.GUID('{bcc18b79-ba16-442f-80c4-8a59c30c463b}');_methods_=[comtypes.COMMETHOD([],comtypes.HRESULT,'GetImage',(['in'],Size),(['in'],c.c_int),(['out'],c.POINTER(w.HBITMAP)))]
+        item=c.POINTER(Factory)();c.oledll.shell32.SHCreateItemFromParsingName(c.c_wchar_p('shell:AppsFolder\\'+id),None,c.byref(Factory._iid_),c.byref(item))
+        made=w.HBITMAP(item.GetImage(Size(64,64),0))
+        try:
+            # Qt's own conversion loses what is see-through, and icons would get black corners. A positive height counts from the bottom.
+            class Dib(c.Structure):_fields_=[('type',c.c_long),('wide',c.c_long),('tall',c.c_long),('line',c.c_long),('planes',w.WORD),('bits',w.WORD),('at',c.c_void_p),
+                ('size',w.DWORD),('wide2',c.c_long),('tall2',c.c_long),('rest',w.DWORD*16)]
+            d=Dib();c.windll.gdi32.GetObjectW(made,c.sizeof(d),c.byref(d))
+            if not d.at or d.bits!=32:return None
+            im=pixels(c.string_at(d.at,d.line*abs(d.tall)),d.wide,abs(d.tall),d.line)
+            return im.flipped(Qt.Vertical) if d.tall2>0 else im
+        finally:c.windll.gdi32.DeleteObject(made)
+    # ---- the program in front, which gets the keyboard back
+    def before():return u.GetForegroundWindow()
+    def give_back(window):
+        if window and u.IsWindow(w.HWND(window)):u.SetForegroundWindow(w.HWND(window))
+    def let_forward():u.AllowSetForegroundWindow(w.DWORD(0xFFFFFFFF))   # What is started next may come to the front.
     def power_settings():os.startfile('ms-settings:powersleep')
     manager=None
     artkey=None
@@ -378,8 +428,9 @@ if WIN:
         return [i for i in (0x1b,1) if u.GetAsyncKeyState(i)&32768]
 else:
     import Quartz as Q, AppKit
+    other=None   # The program that was last in front, apart from Drift.
     def foreground(notice=False):
-        app=AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        before();app=AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
         name=app.localizedName().lower() if notice else ''
         idle=Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateCombinedSessionState,Q.kCGAnyInputEventType)
         windows=Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly|Q.kCGWindowListExcludeDesktopElements,0)
@@ -413,15 +464,43 @@ else:
         elif delta:code+=f'set volume output volume (v + ({int(delta)})) without output muted\n'
         level,muted=osa(code+'set s to get volume settings\nreturn (output volume of s as string) & linefeed & (output muted of s as string)').splitlines()
         return int(level),muted=='true'
-    def brightness(delta,index):
+    def brightness(delta,index,to=None):
         ds=c.CDLL('/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices')
         screen=AppKit.NSScreen.screens()[index]
         display=int(screen.deviceDescription()['NSScreenNumber'])
         v=c.c_float()
         if ds.DisplayServicesGetBrightness(display,c.byref(v)):raise RuntimeError()
-        n=max(0,min(100,round(v.value*100)+delta))
+        n=max(0,min(100,round(v.value*100)+delta if to is None else to))
         if ds.DisplayServicesSetBrightness(display,c.c_float(n/100)):raise RuntimeError()
         return n
+    def volume_to(level):
+        osa(f'set volume output volume {int(max(0,min(100,level)))} without output muted');return volume(0)
+    def mute(on):
+        osa('set volume output muted '+('true' if on else 'false'));return volume(0)
+    def brightness_to(n,index):return brightness(0,index,n)
+    def apps():
+        """Name and path of the programs in the usual folders."""
+        out={'Finder':'/System/Library/CoreServices/Finder.app'}
+        for folder in ('/Applications','/System/Applications',str(Path.home()/'Applications')):
+            for pattern in ('*.app','*/*.app'):
+                for a in Path(folder).glob(pattern):
+                    if not a.name.startswith('.') and '.app' not in a.parent.name:out.setdefault(a.stem,str(a))
+        return sorted(out.items())
+    def launch(id):subprocess.run(['open',id],check=True,timeout=20)
+    def app_picture(id):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage
+        shown=AppKit.NSWorkspace.sharedWorkspace().iconForFile_(os.path.realpath(id));shown.setSize_((64,64));rep=AppKit.NSBitmapImageRep.imageRepWithData_(shown.TIFFRepresentation())
+        im=QImage.fromData(bytes(rep.representationUsingType_properties_(AppKit.NSBitmapImageFileTypePNG,None)));return None if im.isNull() else im.scaled(128,128,Qt.KeepAspectRatio,Qt.SmoothTransformation)   # It comes with 1024 pixels.
+    def before():
+        """The program to give the keyboard back to. A click on the notch may have brought Drift to the front already."""
+        global other
+        app=AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app and app.processIdentifier()!=os.getpid():other=app
+        return other
+    def give_back(app):
+        if app and not app.isTerminated():app.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
+    def let_forward():pass
     def power_settings():subprocess.Popen(['open','x-apple.systempreferences:com.apple.preference.battery'])
     def media(action=None,value=0):
         global sources,preferred,last
