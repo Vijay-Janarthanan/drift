@@ -103,7 +103,7 @@ body:has(.menu[open]) :is(.gecko,.pal,.rope){visibility:hidden}
 .bridge{padding-bottom:0}.pair{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(24px,4vw,40px) 20px;align-items:center}.pair>.film{grid-column:span 7}.pair>div{grid-column:span 5;padding-left:clamp(8px,2.6vw,40px)}.pair h2{font-size:clamp(2rem,3.7vw,3.2rem);margin-bottom:20px}.pair p{color:var(--soft);max-width:48ch}.pair p+p{margin-top:14px}
 
 .grid{--tall:clamp(210px,27vw,390px);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px;margin-top:44px}
-.grid figure{grid-column:span 5;background:var(--panel);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}.grid .wide{grid-column:span 7}
+.grid figure{grid-column:span 5;background:var(--panel);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}.grid .wide{grid-column:span 7}.grid .full{grid-column:1/-1}
 .grid video{width:100%;height:var(--tall);object-fit:cover;object-position:50% 0;background:#3a3369}
 figcaption{padding:22px 28px 28px}figcaption p{color:var(--soft);margin-top:6px;max-width:52ch}
 .more{grid-column:1/-1;background:var(--panel);border-radius:var(--r);padding:32px clamp(24px,3vw,40px) 16px}.more h3{margin-bottom:22px}
