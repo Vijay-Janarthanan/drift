@@ -426,6 +426,11 @@ if WIN:
             except FileNotFoundError:return False
     def keypress():
         return [i for i in (0x1b,1) if u.GetAsyncKeyState(i)&32768]
+    def holding():
+        """Whether the main mouse button is down, also when no window of Drift was told that it went up."""
+        from PySide6.QtGui import QGuiApplication
+        if QGuiApplication.platformName()!='windows':return True
+        return bool(u.GetAsyncKeyState(2 if u.GetSystemMetrics(23) else 1)&32768)   # The keys do not know that the buttons were swapped.
 else:
     import Quartz as Q, AppKit
     other=None   # The program that was last in front, apart from Drift.
@@ -612,6 +617,9 @@ end tell''').splitlines()
         return bool(name) and bool(space.launchApplication_(name))
     def keypress():
         return ([27] if Q.CGEventSourceKeyState(0,53) else [])+([1] if Q.CGEventSourceButtonState(0,0) else [])
+    def holding():
+        from PySide6.QtGui import QGuiApplication
+        return QGuiApplication.platformName()!='cocoa' or bool(Q.CGEventSourceButtonState(0,0))
     def notifications():
         import ApplicationServices as AX
         if not AX.AXIsProcessTrusted():raise PermissionError()

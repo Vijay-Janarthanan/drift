@@ -417,7 +417,7 @@ class Shot:
 DUST=120   # how fast dust falls, and how it is told from sparks
 class Stage(QWidget,Plays):
     """Clear window over one display. Only drawn pixels react to the mouse, everything else passes through."""
-    cond=None;limit=0.;dt=1/60;playing=theatre=leaving=None;wings=ground_rows=();hovers=False;lasttrick=lastown='';steer=None;over=False;failed=False;extra={}
+    cond=None;limit=0.;dt=1/60;playing=theatre=leaving=None;wings=ground_rows=();holder=None;sure=False;loosened=0.;hovers=False;lasttrick=lastown='';steer=None;over=False;failed=False;extra={}
     crossed=lost=False  # while held: moved to another display, over a display without a notch
     def __init__(self,hub,island,look,guest=False):
         super().__init__(None,Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.Tool|Qt.WindowDoesNotAcceptFocus|Qt.NoDropShadowWindowHint)
@@ -509,14 +509,13 @@ class Stage(QWidget,Plays):
     def hideEvent(self,e):
         super().hideEvent(e)
         self.timer.stop()
-        for window in (self.theatre,self.leaving,*self.wings):
-            if window:window.done()
+        held,self.grab=self.grab,None   # First, so that no window waits for a button that nobody will hear of.
+        if held and held is not self.hero:held.held=False
+        for window in (self.theatre,self.leaving,*self.wings,self.holder):
+            if window:window.done(True)
         self.theatre=self.leaving=None;self.wings=()
         if self.crossing:self.crossing.close()
         if self.director:self.director.close()
-        if self.grab and self.grab is not self.hero:
-            self.grab.held=False
-        self.grab=None
     def dust(self,x,y,n):
         for _ in range(n):self.bits.append([x+wish(-9,9),y-2,wish(-70,70),wish(-60,-8),wish(2,4.5),'#ffffff' if self.c.style in ('ice','mist') else '#c9ced8',0.,wish(.3,.55),DUST])
     def spark(self,x,y,n,colors,force=170):
@@ -524,7 +523,9 @@ class Stage(QWidget,Plays):
     def frame(self):
         if self.failed:return
         now=time.perf_counter();dt=clamp(now-self.last,0,.034);self.last=now
-        try:self.advance(dt);self.redraw()
+        try:
+            if self.grab or self.holder:self.feel(dt)
+            self.advance(dt);self.redraw()
         except Exception as ex:self.fail(ex);return
         # Hanging still needs only a slow heartbeat for the blinking, a gentle sway half the frames.
         rest=self.hero.mode=='rope' and not (self.performing or self.hero.doing or self.visitors or self.shots or self.things or self.foes or self.loose or self.bits or self.grab or self.marks or self.strings) and not self.len.moving and not any(s.moving for s in self.hero.joints);speed=math.hypot(self.gvx,self.gvy);calm=rest and speed<5
@@ -1008,6 +1009,7 @@ class Stage(QWidget,Plays):
         q=e.position()
         h=self.hero
         self.moved=time.perf_counter()
+        self.sure=native.holding();self.loosened=0.
         self.at=(q.x(),q.y())
         self.pressed=(*self.at,self.moved)
         self.throw=(0.,0.)
@@ -1039,8 +1041,25 @@ class Stage(QWidget,Plays):
             self.grab=h
             h.stand('invert' if h.mode=='rope' and spider.available(self.c) else 'flail')
             h.look.to=0.
+            if not self.rect().contains(q.toPoint()):self.drag_to(self.under(e),self.moved)   # Caught on another display, in the middle of a game. That is over now, so this window goes to him.
         if self.grab and self.timer.isActive():
             self.timer.setInterval(self.pace)
+
+    def feel(self,dt):
+        """The system does not always say that the button went up: a lock screen came, or the display is gone. Without this he would hang in a hand that is not there."""
+        self.loosened=self.loosened+dt if self.sure and not native.holding() else 0.
+        if self.loosened>.4:self.let_go()
+
+    def let_go(self):
+        a,self.grab=self.grab,None
+        crossed,self.crossed,self.lost,self.loosened=self.crossed,False,False,0.
+        if self.holder:self.holder.done(True)
+        if not a:return
+        self.setCursor(Qt.ArrowCursor);a.vx=a.vy=0.
+        if a is not self.hero:a.held=False
+        elif a.mode=='rope':self.idle()
+        else:a.x,a.y=clamp(a.x,self.left,self.right),clamp(a.y,0,self.floor)
+        if crossed:self.h.cast.keep(self.i)
 
     def under(self,e):
         """The pointer in this window. A held character first moves to the display below the pointer."""

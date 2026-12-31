@@ -65,13 +65,23 @@ def find_cover(title,artist):
     return None
 def lyrics(song):
     """Timed lines. The exact song first, then a version of it with the same length and another spelling."""
-    ask=dict(artist_name=song.get('artist') or '',track_name=song['title'],duration=round(song.get('duration') or 0))
-    try:rows=timed(lookup('lrclib.net','/api/get',ask).get('syncedLyrics'))
-    except Exception:rows=[]
+    from urllib.error import HTTPError
+    title,artist,length=song['title'],song.get('artist') or '',round(song.get('duration') or 0);lost=None
+    try:rows=timed(lookup('lrclib.net','/api/get',dict(artist_name=artist,track_name=title,duration=length)).get('syncedLyrics'))
+    except Exception as ex:rows=[];lost=None if isinstance(ex,HTTPError) and ex.code==404 else ex
     if rows:return rows
-    want=words(song['title']);found=lookup('lrclib.net','/api/search',dict(track_name=' '.join(want) or song['title'],artist_name=ask['artist_name']))
-    close=[r for r in found if r.get('syncedLyrics') and abs((r.get('duration') or 0)-ask['duration'])<=3]
-    return timed(min(close,key=lambda r:abs(r['duration']-ask['duration']))['syncedLyrics']) if close else []
+    tries=[(title,artist)]
+    if ' - ' in title:tries.append(tuple(title.split(' - ',1)[::-1]))   # A video: "Artist - Title".
+    tries.append((title,''))   # Players often name the singer where the site names the composer.
+    for name,by in dict.fromkeys(tries):
+        want=words(re.split(r'\s(?:ft|feat|featuring)\b',name,flags=re.I)[0])
+        if not by and len(' '.join(want))<12:continue   # Many songs share a short title.
+        found=lookup('lrclib.net','/api/search',dict(track_name=' '.join(want) or name,**dict(artist_name=by.strip()) if by else {}))
+        close=[r for r in found if r.get('syncedLyrics') and abs((r.get('duration') or 0)-length)<=3 and (by or words(r.get('trackName') or '')==want)]
+        rows=timed(min(close,key=lambda r:abs(r['duration']-length))['syncedLyrics']) if close else []
+        if rows:return rows
+    if lost:raise lost   # Not a no, so it is worth asking again.
+    return []
 class Ambient:
     def __init__(self):
         self.index=0;self.playing=False;self.offset=0;self.start=0
@@ -319,22 +329,34 @@ class Studio:
         if data and self.h.art.isNull():
             self.h.art.loadFromData(data);self.hue=None
             for i in self.h.notches():i.fire('cover');i.keep(.6);i.refresh()
-    lyric_len=lyric_fails=0;lyric_next=0.   # How often this song could not be asked for, and when it is tried again.
+    lyric_len=lyric_sent=lyric_fails=lyric_asks=0;lyric_next=0.   # How often this song could not be asked for, and when it is tried again.
+    lyric_seen=(None,0);lyric_before=0;lyric_since=0.   # The song and length told last, the length of the song before, and since when this one plays.
     def fetch_lyrics(self):
         song=self.song()
         if song.get('local'):return
         key=(song['title'],song.get('artist'));length=song.get('duration') or 0
         same=self.lyric_key==key
-        if same and (time.monotonic()<self.lyric_next if self.lyric_fails else self.lyric_len or not length or self.lines):return   # A length that comes late is a new chance.
+        if key!=self.lyric_seen[0]:self.lyric_before=self.lyric_seen[1];self.lyric_since=time.monotonic()
+        self.lyric_seen=(key,length)
+        # Players name the next song first, and for some seconds still tell the length of the one before. Asked with that, the words
+        # of another version come back, or none. Two songs can be equally long, so the wait has an end.
+        if not same and length and length==self.lyric_before and time.monotonic()-self.lyric_since<12:return self.put_off()
+        if same and time.monotonic()<self.lyric_next and self.lyric_fails:return
+        # A new length is a new chance.
+        if same and not self.lyric_fails and self.lyric_len is not None and (not length or abs(length-self.lyric_len)<=2 or self.lyric_asks>3):return
         self.lines=[];self.status='Finding lyrics…'
-        if 'lyrics' in self.h.queued:return   # Still busy with the song before. This one is next.
-        self.lyric_key,self.lyric_len=key,length
-        if not same:self.lyric_fails=0
+        if 'lyrics' in self.h.queued:return None if same else self.put_off()   # Still busy with the song before. This one is next.
+        self.lyric_key=key;self.lyric_len=self.lyric_sent=length
+        if not same:self.lyric_fails=self.lyric_asks=0
+        self.lyric_asks+=1
         self.h.job('lyrics',lambda:(key,lyrics(song)))
+    def put_off(self):
+        """Not yet. The words of the song before go, so it is asked for again when somebody goes straight back to it."""
+        self.lines=[];self.status='Finding lyrics…';self.lyric_len=None;self.lyric_asks=0
     def got_lyrics(self,v,err):
         song=self.song()
         if self.lyric_key!=(song.get('title'),song.get('artist')):return self.fetch_lyrics() if self.lyric_key else None
-        if v and v[0]==self.lyric_key:self.lines=v[1]
+        if v and v[0]==self.lyric_key:self.lines=v[1];self.lyric_len=self.lyric_sent
         self.lyric_fails=self.lyric_fails+1 if err else 0;self.lyric_next=time.monotonic()+min(240,10*2**self.lyric_fails)   # No connection. The panel and the lyrics notch ask all the time, so not at once.
         self.status='Lyrics unavailable' if err or not self.lines else ''
     def action(self,i,k,x):

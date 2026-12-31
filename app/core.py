@@ -1,4 +1,4 @@
-import json, time, os, sys, zipfile, datetime as dt
+import json, time, os, sys, zipfile, threading, datetime as dt
 from pathlib import Path
 import psutil
 
@@ -61,6 +61,48 @@ class Timer:
         if self.until:self.until+=60
         else:self.left+=60
 
+class Processor:
+    """How busy the processor is, in percent, as the Task Manager of Windows says it.
+
+    psutil adds up the time that programs were given. Windows can count far too little of that: on one computer it said
+    15 percent when the processor worked at 80. So Windows is asked for the work done instead. Opening that counter can
+    take half a second, so read this in the background."""
+    COUNTER=r'\Processor Information(_Total)\% Processor Utility'
+    def __init__(self):
+        self.lock=threading.Lock();self.query=self.counter=self.last=None;self.at=None;self.value=0.;self.fails=0;self.simple=not WIN
+    def open(self):
+        import ctypes as c
+        self.pdh=d=c.WinDLL('pdh');q,n=c.c_void_p(),c.c_void_p()
+        d.PdhOpenQueryW.argtypes=[c.c_wchar_p,c.c_void_p,c.c_void_p];d.PdhAddEnglishCounterW.argtypes=[c.c_void_p,c.c_wchar_p,c.c_void_p,c.c_void_p]
+        d.PdhCollectQueryData.argtypes=[c.c_void_p];d.PdhGetFormattedCounterValue.argtypes=[c.c_void_p,c.c_ulong,c.c_void_p,c.c_void_p]
+        if d.PdhOpenQueryW(None,None,c.byref(q)) or d.PdhAddEnglishCounterW(q,self.COUNTER,None,c.byref(n)) or d.PdhCollectQueryData(q):raise OSError('No such counter')
+        self.query,self.counter=q,n
+    def utility(self):
+        """The work since the last reading. More than 100 when the processor runs faster than its basic speed."""
+        import ctypes as c
+        class Value(c.Structure):_fields_=[('status',c.c_ulong),('number',c.c_double)]
+        v=Value()
+        if self.pdh.PdhCollectQueryData(self.query) or self.pdh.PdhGetFormattedCounterValue(self.counter,0x200,None,c.byref(v)) or v.status>1:raise OSError('No data')
+        return v.number
+    def times(self):
+        t=psutil.cpu_times();return sum(t),t.idle
+    def read(self):
+        with self.lock:
+            now=time.monotonic()
+            if self.at is not None and now-self.at<1:return self.value   # Two places ask. Neither shortens the measurement of the other.
+            if not self.simple:
+                try:
+                    if self.at is None:self.open();time.sleep(.5)
+                    self.value=min(100.,max(0.,self.utility()));self.fails=0
+                except (OSError,AttributeError):
+                    self.fails+=1;self.simple=self.at is None or self.fails>3   # Once can happen, for example after a sleep.
+            if self.simple:
+                if self.last is None:self.last=self.times();time.sleep(.3)
+                total,idle=self.times();gone=total-self.last[0]
+                if gone>0:self.value=min(100.,max(0.,100*(1-(idle-self.last[1])/gone)));self.last=total,idle
+            self.at=time.monotonic();return self.value
+processor=Processor()
+
 def stats():
     rows={}
     if WIN:
@@ -82,13 +124,13 @@ def stats():
                     delta=c.c_uint32.from_buffer(data,offset).value
                     if not delta:break
                     offset+=delta
-                return psutil.virtual_memory().percent,psutil.cpu_percent(),sorted(rows.items(),key=lambda x:-x[1])[:5]
+                return psutil.virtual_memory().percent,processor.read(),sorted(rows.items(),key=lambda x:-x[1])[:5]
     for p in psutil.process_iter(['name','memory_info']):
         m=p.info['memory_info']
         if p.pid and m:
             name=p.info['name'] or 'System'
             rows[name]=rows.get(name,0)+m.rss
-    return psutil.virtual_memory().percent,psutil.cpu_percent(),sorted(rows.items(),key=lambda x:-x[1])[:5]
+    return psutil.virtual_memory().percent,processor.read(),sorted(rows.items(),key=lambda x:-x[1])[:5]
 
 def usage(root=None):
     """Today's tokens from the logs on this computer: Claude Code, then Codex."""

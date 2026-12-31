@@ -37,7 +37,7 @@ class Hub(QObject):
         self.box=CommandBox(self)
         self.live=Live(self)
         from relay import Relay,Signal
-        self.Signal=Signal;self.relay=Relay(self);self.reminders=remind.Reminders(self);self.feed=[];self.load=(0,0)
+        self.Signal=Signal;self.relay=Relay(self);self.reminders=remind.Reminders(self);self.feed=[];self.load=(0,psutil.virtual_memory().percent)
         self.files=[];self.clips=[];self.track={}
         self.art=QPixmap();self.timer=Timer()
         self.tokens=self.battery=self.pref=None
@@ -72,7 +72,6 @@ class Hub(QObject):
         self.idle=0;self.quiet=False;self.going={}
         self.active='';self.full=set()
         self.studio=Studio(self)
-        psutil.cpu_percent()
         from packs import Packs
         from updater import Updater
         from welcome import Welcome
@@ -611,6 +610,7 @@ class Hub(QObject):
         elif k=='packs':self.packs.synced(v,err)
         elif k in ('character-catalog','character-install','character-import'):self.packs.library_result(k,v,err)
         elif k=='stats' and v and self.o['system']:self.stats=v
+        elif k=='load' and v:self.load=v
         elif k=='sensors' and v and self.o['sensors']:
             for app,was,label,symbol in zip(v,self.sensors,('Microphone in use','Camera in use'),('Mic','Camera')):
                 if app and not was and i and not i.panel and not self.quiet:i.card(app[:1].upper()+app[1:],label,seconds=2.6,symbol=symbol)
@@ -759,7 +759,7 @@ class Hub(QObject):
         director=getattr(self.cast.stage,'director',None)
         suit_cpu=o['system'] and director and director.enabled
         if (suit_cpu or {'Processor','Memory'}&{o['left'],o['center'],o['right']}) and self.ready('load',3):
-            self.load=(psutil.cpu_percent(),psutil.virtual_memory().percent)
+            self.job('load',lambda:(processor.read(),psutil.virtual_memory().percent))
         if o['alerts'] and self.ready('alerts',2):self.job('alerts',native.notifications)
         self.listening()
         if o['media'] and self.ready('media',1.5 if self.track else 4):self.job('media',native.media)

@@ -346,6 +346,8 @@ def controls_and_handoff():
     # A busy computer starts a scene of its own, which is not what this is about.
     import psutil
     psutil.cpu_percent=lambda *a,**k:12.
+    import core
+    core.processor.read=lambda:12.
     h.load=(12.,40.)
     h.quiet=False
     s=h.cast.stage

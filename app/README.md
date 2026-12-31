@@ -158,7 +158,7 @@ Every widget can do this except Tools and Companion.
 3. The line being sung is highlighted. Press another line to jump there.
 4. **Show in its own notch** hangs the current line under the notch. Drag it where you like. Drop it near the notch and it hangs there again. Click it to see all the words.
 
-Under Settings, Music and files, **Lyrics** can be off, in the notch or in a notch of their own. Not every song has timed lyrics.
+Under Settings, Music and files, **Lyrics** can be off, in the notch or in a notch of their own. Not every song has timed lyrics. Neither do most music videos that are longer than the song, because the words would run out of step.
 
 ## Downloads
 

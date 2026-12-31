@@ -16,6 +16,8 @@ native.volume=lambda delta:(42,False)
 native.keypress=lambda:[]
 import psutil
 psutil.cpu_percent=lambda *a,**k:12.   # A busy computer makes characters act too hot.
+import core
+if hasattr(core,'processor'):core.processor.read=lambda:12.
 from PySide6.QtSvg import QSvgRenderer
 import tempfile,subprocess
 from PySide6.QtGui import QFontDatabase,QImage

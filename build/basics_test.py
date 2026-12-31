@@ -89,5 +89,10 @@ if WIN:
         if copy:g.o['tasks'][:]=[r for r in g.o['tasks'] if r[0]!='Old one']
         beat(g);beat(g);ok=g.save();said=told(g);word=g.planner.topics(('saved',))['saved'];k.CloseHandle(a);check('a file that stays held is never written over',not ok and not g.stored and file.read_bytes()==whole and (file.parent/'pins.dat').exists(),(ok,file.read_bytes()[:80]));check('and the person hears why',len(said)==1 and 'Another program' in said[0][1],said);check('in the planner too',word['ok'] is False and 'Another program' in word['say'],word)
         beat(g);want=(['Written meanwhile','Call Sam at noon',*(['Old one'] if not copy else []),'Pay the rent'],['A new note','Wifi \u0ba8 key']);there=json.loads(file.read_text());check('as soon as it is free, everything is together',texts(g)==want==([r[0] for r in there['tasks']],[r[0] for r in there['notes']]) and g.stored,(texts(g),g.stored));check('with the settings of the file and what was changed since',(g.o['accent'],g.o['goal'],g.o['focuslog'].get('2026-12-01'))==('Rose',11,1500.5) and g.daybook.log is g.o['focuslog'],(g.o['accent'],g.o['goal'],g.o['focuslog']));check('and the word about it goes',told(g)==[],told(g));stop(g)
+# The load of the processor. Opening the counter can take half a second, so never while the notch draws.
+import core
+asked={};keep=h.job,o['left'];h.job=lambda k,fn:asked.update({k:fn});o['left']='Processor';h.next.pop('load',None);reads=[];core.processor.read=lambda:(reads.append(1),63.)[1];h.loop()
+check('the load of the processor is read in the background','load' in asked and not reads,(list(asked),reads));'load' in asked and h.receive('load',asked['load'](),None)
+check('and shown as it comes in',h.load[0]==63. and 0<h.load[1]<=100,h.load);h.job,o['left']=keep
 shutil.rmtree(room,True)
 print(f'{len(bad)} failed' if bad else 'The basics work',flush=True);finish(bool(bad))

@@ -81,4 +81,55 @@ x=h.cast.stage.hero.x;check('it stays inside the display it is on',0<=x<=1920,x)
 carry(h.cast.stage,QPointF(900,400));h.cast.stop_host();check('closing while it is held leaves nothing behind',not shown());close(h)
 
 h=hub();h.place(h.windows['LEFT'],'Right',0,.5);QTest.qWait(1200);s=h.cast.stage;carry(s,there);send(s,QEvent.MouseButtonRelease,there);QTest.qWait(150);check('a notch at the side is not called missing',h.windows['MAIN'].text=='The notch there is not at the top',h.windows['MAIN'].text);import symbols;check('its picture exists',h.windows['MAIN'].symbol in symbols.paths,h.windows['MAIN'].symbol);close(h);h=hub();h.full={'LEFT'};h.visibility();QTest.qWait(1200);h.full={'LEFT'};h.visibility();s=h.cast.stage;carry(s,there);send(s,QEvent.MouseButtonRelease,there);QTest.qWait(150);check('a hidden notch is not called missing',h.windows['MAIN'].text=='A full-screen app is on that display',h.windows['MAIN'].text);close(h)
+
+# The ball rolls onto the other display and he runs after it. There he is in a second window, and that is where he can be caught.
+class Hand:
+    """The mouse as the system hands it on: the window that got the press gets the rest. A window that is gone by then hears of nothing."""
+    window=None
+    def press(self,s,at):
+        self.window=next((w for w in (*s.wings,s) if w.isVisible() and w.geometry().contains(at.toPoint())),None)
+        self.tell(QEvent.MouseButtonPress,at)
+    def tell(self,kind,at):
+        QCursor.setPos(at.toPoint());w=self.window
+        if not w or not isValid(w) or not w.isVisible():return False
+        button=Qt.NoButton if kind==QEvent.MouseMove else Qt.LeftButton
+        app.sendEvent(w,QMouseEvent(kind,QPointF(w.mapFromGlobal(at)),at,button,Qt.NoButton if kind==QEvent.MouseButtonRelease else Qt.LeftButton,Qt.NoModifier));return True
+from shiboken6 import isValid
+def game(name='moko'):
+    """He is in the middle of the ball game, on the display he does not live on."""
+    h=hub(character=name);s=h.cast.stage;until(lambda:s.hero.mode=='rope',20);s.clear();s.begin(s.life());s.perform('fetch');until(lambda:s.wings);QTest.qWait(200)
+    if s.hero.mode=='rope':s.release()
+    s.hero.mode='air';s.hero.x,s.hero.y=-700.,500.;s.hero.vx=s.hero.vy=0.;return h,s,Hand()
+fields=lambda:[w for w in app.topLevelWidgets() if w.windowTitle()=='Drift display action' and w.isVisible()]
+for name in ('moko','spider-man-stark'):
+    h,s,hand=game(name);check(f'{name}: the game is on both displays',len(s.wings)==1 and s.performing);at=body(s);hand.press(s,at);QTest.qWait(150)
+    now=shown();check(f'{name}: caught over there, he shows in the hand at once',s.grab is s.hero and len(now)==1 and now[0].i.name=='LEFT' and near(body(now[0]),at,90),[(a.i.name,body(a)) for a in now])
+    to=QPointF(-500,520)
+    for j in range(8):hand.tell(QEvent.MouseMove,at+(to-at)*(j+1)/8);QTest.qWait(20)
+    now=shown();check(f'{name}: he follows the hand',len(now)==1 and near(body(now[0]),to,90),[(a.i.name,body(a)) for a in now])
+    hand.tell(QEvent.MouseMove,QPointF(700,480));QTest.qWait(60);now=shown();check(f'{name}: also back to the first display',len(now)==1 and now[0].i.name=='MAIN' and near(body(now[0]),QPointF(700,480),90),[(a.i.name,body(a)) for a in now])
+    hand.tell(QEvent.MouseMove,to);QTest.qWait(60);hand.tell(QEvent.MouseButtonRelease,to);QTest.qWait(200);s=h.cast.stage
+    check(f'{name}: let go, he is free and lives there',s.grab is None and s.i.name=='LEFT',(s.grab,s.i.name));check(f'{name}: the window of the game is gone',not fields(),len(fields()))
+    check(f'{name}: he climbs back to the notch',until(lambda:h.cast.stage.hero.mode=='rope',25) and len(shown())==1);close(h)
+# The ball is in the hand when the game ends.
+h,s,hand=game();ball=next(a for a in s.things if a.grab);ball.x,ball.y=-400.,400.;hand.press(s,QPointF(-400,400));check('the ball can be held over there',s.grab is ball)
+s.clear();s.begin(s.life());QTest.qWait(100);hand.tell(QEvent.MouseButtonRelease,QPointF(-400,400));QTest.qWait(150);check('the game ends with the ball in the hand, and the hand is empty afterwards',s.grab is None and not fields(),(s.grab,len(fields())));close(h)
+# Nobody says that the button went up: a lock screen, a question of the system, a display that is unplugged.
+kept=native.__dict__.get('holding');down=[True];native.holding=lambda:down[0]
+h=hub();QTest.qWait(1200);s=h.cast.stage;carry(s,QPointF(900,600));QTest.qWait(900);check('held still, he stays in the hand',s.grab is s.hero)
+s.hero.x=3107.;down[0]=False;QTest.qWait(900);s=h.cast.stage;check('without a word about the button he is let go',s.grab is None,s.grab)
+check('and inside the display',0<=s.hero.x<=1920,s.hero.x);check('and climbs back',until(lambda:h.cast.stage.hero.mode=='rope',25));close(h)
+down[0]=False;h=hub();QTest.qWait(1200);s=h.cast.stage;carry(s,QPointF(900,600));QTest.qWait(900);check('a finger or a pen, which the system does not count as the button, keeps him',s.grab is s.hero);h.cast.stop_host();close(h)
+native.holding=kept
+# With three displays there are two such windows, and either can have the button.
+import suit_display
+for held in (0,1):
+    class Three(QWidget):holder=theatre=None
+    three=Three();three.wings=[]
+    for i_ in range(2):
+        f=suit_display.Field.__new__(suit_display.Field);QWidget.__init__(f);f.stage=three;f.show();three.wings.append(f)
+    both=list(three.wings);both[held].down=True;suit_display.close_window(three)
+    check(f'of two windows the one with the button stays, number {held+1}',three.holder is both[held] and both[held].isVisible() and both[held].spent,(three.holder,[isValid(f) and f.isVisible() for f in both]))
+    check('and the other one closes',not both[1-held].isVisible());both[held].done(True);check('until the button goes up',three.holder is None and not both[held].isVisible())
+
 print(f'{len(bad)} failed' if bad else 'The character moves between displays',flush=True);os._exit(bool(bad))

@@ -339,6 +339,8 @@ check('the other window shows its part of the show',off(grey(a),grey(b))<6 and g
 s.clear();s.begin(s.life());s.performing=False
 w=window(suit_display.Field);check('the ball can be touched there',not w.windowFlags()&Qt.WindowTransparentForInput)
 got=[];s.mousePressEvent=lambda e:got.append((e.position().x(),e.position().y(),e.button()));w.mousePressEvent(mouse(s,QEvent.MouseButtonPress,100,200));check('a click there counts at the right place',got==[(-860.,200.,Qt.LeftButton)],got)
+suit_display.close_window(type('S',(),dict(wings=[w],theatre=None))());check('while the button is down the window stays, empty, to hear that it goes up',w.spent and w.stage is s and s.holder is w,(w.spent,w.stage,s.holder))
+w.mouseReleaseEvent(mouse(s,QEvent.MouseButtonRelease,100,200));check('and then it closes',w.stage is None and s.holder is None);w=window(suit_display.Field)
 left.seen=False;s.wings=[w];w.refresh(s.dirty);check('a display that goes away shows nothing',not w.isVisible());suit_display.close_window(s);check('the windows are closed',s.wings==() and w.stage is None)
 f.h.windows,f.h.cast.stage=kept
 # The mouse.

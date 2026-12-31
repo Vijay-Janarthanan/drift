@@ -14,7 +14,7 @@ def line(p,x,y,x2,y2,colour,width=1.):
 def ring(p,x,y,r,colour,width=1.,start=0,angle=360):
     p.setPen(QPen(QColor(colour),width,Qt.SolidLine,Qt.RoundCap))
     p.setBrush(Qt.NoBrush)
-    p.drawArc(QRectF(x-r,y-r,2*r,2*r),round(start*16),round(angle*16))
+    p.drawArc(QRectF(x-r,y-r,2*r,2*r),round(start%360*16),round(angle*16))   # start may follow the clock, a number too large to draw.
 
 
 def tile(p,x,y,w,h,r,fill,edge=None):

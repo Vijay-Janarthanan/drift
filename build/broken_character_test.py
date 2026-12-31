@@ -143,4 +143,14 @@ cast.Body.__init__=make;h.studio.song=lambda:{'playing':True};cue=cast.Stage.cue
 try:h.cast.sync();fine=True
 except Exception as ex:fine=repr(ex)
 check('nor does a failing music cue',fine is True,fine);cast.Stage.cue=cue
+# The badges of the heroes turn with the clock of the computer, so with very large numbers.
+import warnings,stories_screen_art as badges
+warnings.simplefilter('error');broken=[]
+for who in badges.ICONS:
+    for t in (0.,1.6e6,real(),4e9):
+        q=QPixmap(60,60);q.fill(Qt.transparent);p=QPainter(q);p.translate(30,30)
+        try:badges.icon(p,who,t)
+        except Exception as ex:broken.append((who,t,type(ex).__name__))
+        p.end()
+check('every badge can be drawn at any date',not broken,broken)
 print('A broken character no longer takes the notch with it' if not bad else f'{len(bad)} failed',flush=True);os._exit(bool(bad))

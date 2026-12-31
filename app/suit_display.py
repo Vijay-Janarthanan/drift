@@ -8,6 +8,7 @@ import time
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QLinearGradient, QPainter, QPen, QRadialGradient, QRegion
 from PySide6.QtWidgets import QWidget
+from shiboken6 import isValid
 import native
 import suit_battle
 import suit_show
@@ -72,7 +73,7 @@ class Theatre(QWidget):
             if self.stage:
                 self.stage.update()
 
-    def done(self):
+    def done(self, now=True):
         self.stage = None
         self.hide()
         self.deleteLater()
@@ -81,28 +82,53 @@ class Theatre(QWidget):
 class Field(Theatre):
     """Another display for the ball. What is drawn there can be picked up like on the stage itself."""
     through = False
+    down = False  # The button went down here, so the system tells this window, and no other, when it goes up.
+    spent = False  # The game is over. Nothing is drawn here any more, but the button is still down.
 
     def __init__(self, stage, island):
         super().__init__(stage,island)
         self.setMouseTracking(True)
 
-    def pass_on(self, e, handler):
-        if self.stage:
-            handler(QMouseEvent(e.type(),e.position()+QPointF(self.origin),e.globalPosition(),e.button(),e.buttons(),e.modifiers()))
+    def paintEvent(self, e):
+        if not self.spent:
+            super().paintEvent(e)
+
+    def done(self, now=False):
+        s = self.stage if self.stage and isValid(self.stage) else None
+        if s and s.holder and (now or self.down):   # Another display may have the button.
+            s.holder,old = None,s.holder
+            if old is not self:
+                old.done(True)
+        if self.down and s and not now:
+            self.spent = True
+            s.holder = self
+            self.update()
+            return
+        super().done()
+
+    def pass_on(self, e, name):
+        if self.stage and isValid(self.stage):
+            getattr(self.stage,name)(QMouseEvent(e.type(),e.position()+QPointF(self.origin),e.globalPosition(),e.button(),e.buttons(),e.modifiers()))
             if self.stage:
                 self.setCursor(self.stage.cursor())
 
     def mousePressEvent(self, e):
-        self.pass_on(e,self.stage.mousePressEvent)
+        self.down = self.down or e.button() == Qt.LeftButton
+        self.pass_on(e,'mousePressEvent')
 
     def mouseMoveEvent(self, e):
-        self.pass_on(e,self.stage.mouseMoveEvent)
+        self.pass_on(e,'mouseMoveEvent')
 
     def mouseReleaseEvent(self, e):
-        self.pass_on(e,self.stage.mouseReleaseEvent)
+        self.pass_on(e,'mouseReleaseEvent')
+        if e.button() == Qt.LeftButton:
+            self.down = False
+            if self.spent:
+                self.done(True)
 
     def mouseDoubleClickEvent(self, e):
-        self.pass_on(e,self.stage.mouseDoubleClickEvent)
+        self.down = self.down or e.button() == Qt.LeftButton
+        self.pass_on(e,'mouseDoubleClickEvent')
 
 
 def open_field(stage, islands):

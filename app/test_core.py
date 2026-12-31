@@ -56,6 +56,23 @@ class Behavior(unittest.TestCase):
         good=dict(trackName='Naa Ready (From "Leo")',collectionName='Leo',artistName='Anirudh')
         self.assertEqual(studio.match(['leo','naa','ready'],good),1)
         self.assertLess(studio.match(['another','tune','entirely'],good),.6)
+    def test_processor_load_is_that_of_the_task_manager(self):
+        import core
+        with patch('core.time.sleep'),patch('core.time.monotonic',return_value=100.) as now:
+            p=core.Processor();p.open=lambda:None;told=[];p.utility=lambda:(told.append(1),said.pop(0))[1]
+            said=[64.,101.4];self.assertEqual(p.read(),64.)
+            now.return_value+=.3;self.assertEqual(p.read(),64.);self.assertEqual(len(told),1)   # Two places ask. Neither shortens the measurement of the other.
+            now.return_value+=3;self.assertEqual(p.read(),100.)
+            def broken():raise OSError('no data')
+            p.utility=broken;now.return_value+=3;self.assertEqual(p.read(),100.)   # Once can happen, after a sleep for example.
+            p.times=lambda:marks.pop(0);marks=[(1000.,900.),(1010.,905.)]
+            for _ in range(3):now.return_value+=3;value=p.read()
+            self.assertEqual(value,50.)   # A Windows without that counter, and every Mac.
+            marks[:]=[(1020.,905.)];now.return_value+=3;self.assertEqual(p.read(),100.)
+    def test_processor_load_can_be_read_here(self):
+        import core
+        p=core.Processor();value=p.read();self.assertTrue(0<=value<=100,value)
+        if core.WIN:self.assertIsNotNone(p.query,'the counter of the Task Manager is missing')
     def test_no_method_hides_another(self):
         """Python says nothing when a class has two methods with one name. The second one wins, and whoever calls the first gets an error on screen."""
         import ast

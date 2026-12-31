@@ -18,6 +18,36 @@ check('nothing to read gives no lines',lyrics.parse('')==[] and lyrics.parse('Pl
 check('the line being sung is found',[lyrics.spot(rows,t) for t in (0,12.4,12.5,19.9,500)]==[0,0,1,2,6])
 check('a line fills while it is sung',lyrics.sung(rows,1,12.5,200)==0 and 0<lyrics.sung(rows,1,13.3,200)<1 and lyrics.sung(rows,1,15.9,200)==1)
 
+# Asking the site. What it knows: title, artist, length, and what it is told to answer first.
+from urllib.error import HTTPError
+def library(*known,broken=()):
+    """A stand-in for the site. broken: the paths that fail this time."""
+    asked=[];row=lambda t,a,d:dict(trackName=t,artistName=a,duration=d,syncedLyrics=f'[00:01.00] {t} by {a}, {d}')
+    def lookup(host,path,ask):
+        asked.append((path,ask))
+        if path in broken:raise OSError('no answer')
+        if path=='/api/get':
+            for t,a,d in known:
+                if (t,a)==(ask['track_name'],ask['artist_name']) and abs(d-ask['duration'])<=2:return row(t,a,d)
+            raise HTTPError(host+path,404,'Not Found',None,None)
+        return [row(t,a,d) for t,a,d in known if set(studio.words(ask['track_name']))<=set(studio.words(t)) and ask.get('artist_name','').casefold() in a.casefold()]
+    lookup.asked=asked;return lookup
+def find(title,artist,length,*known,**k):
+    """The words found, or the name of the error."""
+    keep,studio.lookup=studio.lookup,library(*known,**k)
+    try:return ' / '.join(r[1] for r in studio.lyrics(dict(title=title,artist=artist,duration=length)) if r[1])
+    except Exception as e:return type(e).__name__
+    finally:studio.lookup=keep
+closer=('Closer','The Pair',245);got=find('Closer (feat. A Friend)','The Pair',245.4,closer);check('another spelling is found by its length',got=='Closer by The Pair, 245',got)
+got=find('Closer','The Pair',212,closer);check('a version of another length would run out of step',got=='',got)
+path=('Kurukku Paathaiyile','The Composer',303);got=find('Kurukku Paathaiyile','The Singer',303.2,path);check('a player that names the singer, a site that names the composer',got=='Kurukku Paathaiyile by The Composer, 303',got)
+got=find('Kurukku Paathaiyile','The Singer',310,path);check('but only with the same length',got=='',got)
+got=find('Faded','Someone Else',212,('Faded','A Walker',212));check('a short title alone is not enough, many songs have it',got=='',got)
+got=find('Kurukku Paathaiyile','The Singer',303,('Kurukku Paathaiyile Remix Night','The Composer',303));check('nor is a title that only contains it',got=='',got)
+got=find('The Pair - Closer (Lyric) ft. A Friend','PairVEVO',245,closer);check('a video that has the artist in its title',got=='Closer by The Pair, 245',got)
+got=find('Closer','The Pair',245,broken=('/api/get',));check('nothing found while the site fails is a failure, so it is asked again',got=='OSError',got)
+got=find('Closer','The Pair',245,closer,broken=('/api/get',));check('found the other way is found',got=='Closer by The Pair, 245',got)
+
 film=Film(size=(1180,420),music=False,season='Off',character='None');h=film.h;i=film.i;s=h.studio;o=h.o;o['media']=True;sent=[]
 # Where the song is, for a player that tells its position only when a song starts.
 def heard(*rows):
@@ -37,8 +67,9 @@ check('or when the player tells its position twice before the title',abs(heard((
 check('the end of the song before is no place in the new one',heard((96,'A',95.,95),(97.5,'A',95.,95),(99,'B',95.,95))==0.);check('nor is a place somebody went back to in it a while ago',heard((50,'A',50.,50),(51.5,'A',10.,51.5),*((53+1.5*n,'A',10.,51.5) for n in range(4)),(59,'B',10.,51.5))==0.)
 studio.lyrics=lambda song:(sent.append((song['artist'],song['title'],song['duration'])),lyrics.parse(raw))[1]
 job=h.job;h.job=lambda k,fn:h.receive(k,fn(),None) if k=='lyrics' else None
+lengths={}   # Every song has its own length, as in life.
 def song(title='A tune',pos=0.,playing=True,**k):
-    h.track=dict(title=title,artist='A singer',playing=playing,pos=pos,duration=200,app='Cosmotune',seek=True,players=[],received=time.monotonic(),**k);s.forced=False;h.refresh()
+    h.track=dict(title=title,artist='A singer',playing=playing,pos=pos,duration=lengths.setdefault(title,200+7*len(lengths)),app='Cosmotune',seek=True,players=[],received=time.monotonic(),**k);s.forced=False;h.refresh()
 def roll(seconds=1.):
     for _ in range(round(seconds*30)):Clock.at+=1/30;n.frame()
 def keys(w=None):return [k for r,k in (w or i).items]
@@ -109,6 +140,29 @@ check('so it gets its own words',s.lines and s.lines[1][1]=='Words of Song B',s.
 asked=[];studio.lyrics=lambda song:(asked.append(song['duration']),[] if not song['duration'] else [(0.,''),(1.,'Found')])[1];song(title='Song C',pos=2);h.track['duration']=0;w.sync();answer();h.track['duration']=215;w.sync()
 if wait:answer()
 check('a length that comes later is a new chance',asked==[0,215] and bool(s.lines),(asked,s.lines));w.sync();check('but only one',not wait and asked==[0,215],asked)
+# Players say the new title first and the new length a moment later. Until then the length is that of the song before.
+wait.clear();h.queued.discard('lyrics');asked=[];right={'Song D':212.5,'Song E':261.8}
+studio.lyrics=lambda song:(asked.append((song['title'],song['duration'])),[(0.,''),(1.,'Words of '+song['title'])] if abs(song['duration']-right[song['title']])<3 else [])[1]
+def length(d):
+    h.track['duration']=d;w.sync()
+    while wait:answer();w.sync()
+song(title='Song D',pos=2);length(212.5);song(title='Song E',pos=2);length(212.5);check('with the length of the song before it is not asked for yet, and no wrong words show',not s.lines and s.status=='Finding lyrics…' and asked[-1]==('Song D',212.5),(asked,s.status))
+Clock.at+=9;length(212.5);check('also seconds later',asked[-1]==('Song D',212.5),asked)
+length(261.8);check('with its own length it is found',bool(s.lines) and s.lines[1][1]=='Words of Song E',(asked,s.lines));n_=len(asked);length(261.9);length(261.8);check('and then it is not asked again',len(asked)==n_,asked)
+studio.lyrics=lambda song:(asked.append((song['title'],song['duration'])),[(0.,''),(1.,f"Version of {song['duration']}")])[1]
+song(title='Song F',pos=2);length(210);length(262);check('words of a version with another length are replaced',s.lines[1][1]=='Version of 262',s.lines)
+song(title='Song G',pos=2);length(262);n_=len(asked);Clock.at+=13;length(262);check('two songs can be equally long, so after a while it is asked for',len(asked)==n_+1 and s.lines[1][1]=='Version of 262',(asked[n_:],s.lines))
+# On to the next song and straight back, before the next one told its length.
+song(title='Song H',pos=2);length(210);song(title='Song I',pos=2);length(210);song(title='Song H',pos=2);length(210);check('on to the next song and straight back, the words are there again',bool(s.lines) and s.lines[1][1]=='Version of 210',(s.lines,s.status,asked[-3:]))
+song(title='Song J',pos=2);h.track['duration']=231;w.sync();song(title='Song K',pos=2);h.track['duration']=231;w.sync();answer();w.sync();song(title='Song J',pos=2);length(231);check('also when they came in while the next song was on',bool(s.lines) and s.lines[1][1]=='Version of 231',(s.lines,s.status,asked[-3:]))
+song(title='Song L',pos=2);length(0);song(title='Song M',pos=2);h.track['duration']=240;w.sync();song(title='Song L',pos=2);w.sync();n_=len(asked);length(0);check('also for a song without a length',bool(s.lines) and s.lines[1][1]=='Version of 0',(s.lines,s.status,asked[-3:]))
+n_=len(asked)
+for _ in range(20):length(0)
+check('without asking over and over',len(asked)==n_,asked[n_:])
+wait.clear();h.queued.discard('lyrics')
+n_=len(asked);song(title='Radio',pos=2)
+for d in range(100,400,10):length(d)
+check('a stream that only grows longer is not asked about for ever',len(asked)-n_<=4,len(asked)-n_)
 wait.clear();h.queued.discard('lyrics')
 # The connection is gone for a moment.
 asked=[];up=[False]
