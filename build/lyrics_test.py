@@ -27,14 +27,17 @@ def library(*known,broken=()):
         asked.append((path,ask))
         if path in broken:raise OSError('no answer')
         if path=='/api/get':
+            # Like the real one: it refuses a question without a title or an artist, or with a length outside of 1 to 3600 seconds.
+            if not ask['track_name'] or not ask['artist_name'] or not 1<=ask['duration']<=3600:raise HTTPError(host+path,400,'Bad Request',None,None)
             for t,a,d in known:
                 if (t,a)==(ask['track_name'],ask['artist_name']) and abs(d-ask['duration'])<=2:return row(t,a,d)
             raise HTTPError(host+path,404,'Not Found',None,None)
         return [row(t,a,d) for t,a,d in known if set(studio.words(ask['track_name']))<=set(studio.words(t)) and ask.get('artist_name','').casefold() in a.casefold()]
     lookup.asked=asked;return lookup
-def find(title,artist,length,*known,**k):
+def find(title,artist,length,*known,site=None,**k):
     """The words found, or the name of the error."""
-    keep,studio.lookup=studio.lookup,library(*known,**k)
+    global seen
+    keep,studio.lookup=studio.lookup,site or library(*known,**k);seen=getattr(studio.lookup,'asked',[])
     try:return ' / '.join(r[1] for r in studio.lyrics(dict(title=title,artist=artist,duration=length)) if r[1])
     except Exception as e:return type(e).__name__
     finally:studio.lookup=keep
@@ -47,6 +50,20 @@ got=find('Kurukku Paathaiyile','The Singer',303,('Kurukku Paathaiyile Remix Nigh
 got=find('The Pair - Closer (Lyric) ft. A Friend','PairVEVO',245,closer);check('a video that has the artist in its title',got=='Closer by The Pair, 245',got)
 got=find('Closer','The Pair',245,broken=('/api/get',));check('nothing found while the site fails is a failure, so it is asked again',got=='OSError',got)
 got=find('Closer','The Pair',245,closer,broken=('/api/get',));check('found the other way is found',got=='Closer by The Pair, 245',got)
+# What the site refuses is no connection that failed: asking the same again would be refused again.
+got=find('Closer','The Pair',0,closer);check('without a length nothing is sent',got=='' and not seen,(got,seen))
+got=find('Closer','The Pair',None,closer);check('also when the player says none',got=='' and not seen,(got,seen))
+got=find('Six hours of rain','Somebody',21600.,closer);check('nor for a mix of more than an hour',got=='' and not seen,(got,seen))
+got=find('An hour of it','Somebody',3600,('An hour of it','Somebody',3600));check('an hour is still asked for',got=='An hour of it by Somebody, 3600',got)
+got=find('Kurukku Paathaiyile','',303,path);check('a song without an artist is found by its title',got=='Kurukku Paathaiyile by The Composer, 303' and all(a[0]!='/api/get' for a in seen),(got,seen))
+got=find('The Pair - Closer','',245,closer);check('or by the artist in its title',got=='Closer by The Pair, 245',got)
+got=find('Closer','',245,closer);check('and a short title without an artist is a no, not a failure',got=='',got)
+def says(code):
+    def site(host,path,ask):
+        if path=='/api/get':raise HTTPError(host+path,code,'',None,None)
+        return []
+    return site
+got=[find('Closer','The Pair',245,site=says(c)) for c in (400,404,429,503)];check('refused or unknown is a no, a busy site is asked again',got==['','','HTTPError','HTTPError'],got)
 
 film=Film(size=(1180,420),music=False,season='Off',character='None');h=film.h;i=film.i;s=h.studio;o=h.o;o['media']=True;sent=[]
 # Where the song is, for a player that tells its position only when a song starts.
@@ -137,9 +154,14 @@ h.job=slowly;studio.lyrics=lambda song:[(0.,''),(1.,'Words of '+song['title'])];
 answer();check('the words of the song before do not show',not s.lines,s.lines);w.sync();check('and the new song is asked for',len(wait)==1,len(wait))
 if wait:answer()
 check('so it gets its own words',s.lines and s.lines[1][1]=='Words of Song B',s.lines)
-asked=[];studio.lyrics=lambda song:(asked.append(song['duration']),[] if not song['duration'] else [(0.,''),(1.,'Found')])[1];song(title='Song C',pos=2);h.track['duration']=0;w.sync();answer();h.track['duration']=215;w.sync()
-if wait:answer()
-check('a length that comes later is a new chance',asked==[0,215] and bool(s.lines),(asked,s.lines));w.sync();check('but only one',not wait and asked==[0,215],asked)
+asked=[];studio.lyrics=lambda song:(asked.append(song['duration']),[] if not song['duration'] else [(0.,''),(1.,'Found')])[1];song(title='Song C',pos=2);h.track['duration']=0;w.sync();check('without a length it waits for one',not wait and s.status=='Finding lyrics…',(len(wait),s.status));h.track['duration']=215;w.sync()
+while wait:answer()
+check('and asks as soon as it is there',asked==[215] and bool(s.lines),(asked,s.lines))
+asked.clear();song(title='Song C2',pos=2);h.track['duration']=0;w.sync();Clock.at+=13;w.sync()
+while wait:answer()
+check('a player that never tells it gets an answer too',asked==[0] and s.status=='Lyrics unavailable',(asked,s.status));h.track['duration']=222;w.sync()
+while wait:answer()
+check('a length that comes later is a new chance',asked==[0,222] and bool(s.lines),(asked,s.lines));w.sync();check('but only one',not wait and asked==[0,222],asked)
 # Players say the new title first and the new length a moment later. Until then the length is that of the song before.
 wait.clear();h.queued.discard('lyrics');asked=[];right={'Song D':212.5,'Song E':261.8}
 studio.lyrics=lambda song:(asked.append((song['title'],song['duration'])),[(0.,''),(1.,'Words of '+song['title'])] if abs(song['duration']-right[song['title']])<3 else [])[1]
@@ -155,7 +177,7 @@ song(title='Song G',pos=2);length(262);n_=len(asked);Clock.at+=13;length(262);ch
 # On to the next song and straight back, before the next one told its length.
 song(title='Song H',pos=2);length(210);song(title='Song I',pos=2);length(210);song(title='Song H',pos=2);length(210);check('on to the next song and straight back, the words are there again',bool(s.lines) and s.lines[1][1]=='Version of 210',(s.lines,s.status,asked[-3:]))
 song(title='Song J',pos=2);h.track['duration']=231;w.sync();song(title='Song K',pos=2);h.track['duration']=231;w.sync();answer();w.sync();song(title='Song J',pos=2);length(231);check('also when they came in while the next song was on',bool(s.lines) and s.lines[1][1]=='Version of 231',(s.lines,s.status,asked[-3:]))
-song(title='Song L',pos=2);length(0);song(title='Song M',pos=2);h.track['duration']=240;w.sync();song(title='Song L',pos=2);w.sync();n_=len(asked);length(0);check('also for a song without a length',bool(s.lines) and s.lines[1][1]=='Version of 0',(s.lines,s.status,asked[-3:]))
+song(title='Song L',pos=2);length(0);Clock.at+=13;length(0);song(title='Song M',pos=2);h.track['duration']=240;w.sync();song(title='Song L',pos=2);w.sync();n_=len(asked);Clock.at+=13;length(0);check('also for a song without a length',bool(s.lines) and s.lines[1][1]=='Version of 0',(s.lines,s.status,asked[-3:]))
 n_=len(asked)
 for _ in range(20):length(0)
 check('without asking over and over',len(asked)==n_,asked[n_:])

@@ -66,9 +66,11 @@ def find_cover(title,artist):
 def lyrics(song):
     """Timed lines. The exact song first, then a version of it with the same length and another spelling."""
     from urllib.error import HTTPError
-    title,artist,length=song['title'],song.get('artist') or '',round(song.get('duration') or 0);lost=None
-    try:rows=timed(lookup('lrclib.net','/api/get',dict(artist_name=artist,track_name=title,duration=length)).get('syncedLyrics'))
-    except Exception as ex:rows=[];lost=None if isinstance(ex,HTTPError) and ex.code==404 else ex
+    title,artist,length=song['title'],song.get('artist') or '',round(song.get('duration') or 0);lost=None;rows=[]
+    if not 1<=length<=3600:return []   # A radio, or a mix of some hours. The site refuses such lengths, and without one no words can be told to fit.
+    try:
+        if artist.strip():rows=timed(lookup('lrclib.net','/api/get',dict(artist_name=artist,track_name=title,duration=length)).get('syncedLyrics'))
+    except Exception as ex:lost=None if isinstance(ex,HTTPError) and ex.code in (400,404) else ex   # Unknown, or refused. The same question would get the same answer.
     if rows:return rows
     tries=[(title,artist)]
     if ' - ' in title:tries.append(tuple(title.split(' - ',1)[::-1]))   # A video: "Artist - Title".
@@ -339,8 +341,8 @@ class Studio:
         if key!=self.lyric_seen[0]:self.lyric_before=self.lyric_seen[1];self.lyric_since=time.monotonic()
         self.lyric_seen=(key,length)
         # Players name the next song first, and for some seconds still tell the length of the one before. Asked with that, the words
-        # of another version come back, or none. Two songs can be equally long, so the wait has an end.
-        if not same and length and length==self.lyric_before and time.monotonic()-self.lyric_since<12:return self.put_off()
+        # of another version come back, or none. Or they tell none at all yet. Two songs can be equally long, so the wait has an end.
+        if not same and (not length or length==self.lyric_before) and time.monotonic()-self.lyric_since<12:return self.put_off()
         if same and time.monotonic()<self.lyric_next and self.lyric_fails:return
         # A new length is a new chance.
         if same and not self.lyric_fails and self.lyric_len is not None and (not length or abs(length-self.lyric_len)<=2 or self.lyric_asks>3):return
