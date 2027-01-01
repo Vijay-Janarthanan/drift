@@ -161,7 +161,7 @@ Start playback in a player such as Cosmotune, then open **Music** in the notch. 
 
 Drift can also read Music and Spotify directly. If macOS asks to let Drift control either app, allow it to use that player. Other players depend on what macOS shares, and some apps don't offer seeking.
 
-Since macOS 15.4, macOS tells the song only to Apple's own programs. Drift then reads it with one of them, `osascript`, which is part of every Mac. Title, artist, time and the controls work. The cover isn't included, so turn on **Find missing covers** in Settings, Music and files, if you want Drift to look it up online. If a later macOS closes this way too, Music and Spotify still work.
+Since macOS 15.4, macOS tells the song only to Apple's own programs. Drift then reads it with one of them, `osascript`, which is part of every Mac. Title, artist, time and the controls work. The cover comes only from Music itself. For other players, turn on **Find missing covers** in Settings, Music and files, if you want Drift to look it up online. If a later macOS closes this way too, Music and Spotify still work.
 
 ### Lyrics
 

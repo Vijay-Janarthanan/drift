@@ -522,8 +522,7 @@ else:
         global covered
         if covered[0]==song:return covered[1]
         try:data=re.search('«data .{4}([0-9A-F]+)»',osa('tell application "Music" to get raw data of artwork 1 of current track'))
-        except subprocess.TimeoutExpired:return   # macOS still waits for an answer whether Drift may do this.
-        except (ValueError,OSError,subprocess.SubprocessError):data=None
+        except (ValueError,OSError,subprocess.SubprocessError):data=None   # No cover, not allowed, or macOS still waits for an answer.
         covered=song,bytes.fromhex(data[1]) if data else None
         return covered[1]
     def media(action=None,value=0):
@@ -558,7 +557,13 @@ end tell''').splitlines()
             result=players.get(value)
             if not result:raise RuntimeError('Player closed')
             if not result['playing']:
-                player_command(result,'resume')
+                # The system's player takes commands only until another one starts, so it pauses first.
+                first=next((d for d in found if d['playing'] and d.get('bundle')),None)
+                if first:player_command(first,'pause');first['playing']=False
+                try:player_command(result,'resume')
+                except (RuntimeError,OSError,subprocess.SubprocessError):
+                    if first:player_command(first,'resume')
+                    raise
                 result['playing']=True
                 for d in found:
                     if d is result or not d['playing']:continue
@@ -579,6 +584,7 @@ end tell''').splitlines()
             if action and (not last or last==result['source']):
                 player_command(result,action,value)
                 if action in ('pause','resume'):result['playing']=action=='resume'
+                elif action=='seek':result['pos']=seconds(value)
         last=result['source']
         result['players']=[dict(id=d['source'],app=d['app'],title=d['title'],artist=d['artist'],playing=d['playing'],shown=d is result) for d in found]
         if result['source']=='Music' and not result.get('art') and (art:=music_cover((result['title'],result['artist']))):result['art']=art

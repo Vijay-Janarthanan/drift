@@ -87,6 +87,45 @@ class MacPlayers(unittest.TestCase):
         self.assertEqual(native.media()['title'], 'Second')
         self.assertFalse(any('to pause' in args[0][0] for args in self.script.call_args_list))
 
+    def switch_to_spotify(self, refuse=False):
+        """Cosmotune plays as the system's player. macOS hands that place to Spotify as soon as Spotify plays."""
+        self.running.add('com.spotify.client')
+        self.system.return_value['playing'] = True
+        playing, done = {'com.cosmotune.app'}, []
+        def script(code):
+            if 'player state' in code:
+                return f"{'playing' if 'Spotify' in playing else 'paused'}\n11\n220000\nSecond\nBand"
+            done.append('Spotify ' + code.rsplit(' ', 1)[1])
+            if refuse:
+                raise subprocess.CalledProcessError(1, 'osascript')
+            playing.add('Spotify')
+            return ''
+        def command(bundle, action, value):
+            if 'Spotify' in playing:
+                raise RuntimeError('Player changed')
+            done.append('Cosmotune ' + action)
+            (playing.add if action == 'resume' else playing.discard)(bundle)
+        self.script.side_effect, self.control.side_effect = script, command
+        native.media()
+        return playing, done
+
+    def test_switching_away_from_the_system_player_pauses_it(self):
+        playing, _ = self.switch_to_spotify()
+        track = native.media('switch', 'Spotify')
+        self.assertEqual(playing, {'Spotify'})
+        self.assertEqual((track['title'], [p['playing'] for p in track['players']]), ('Second', [True, False]))
+
+    def test_the_system_player_goes_on_if_the_other_refuses(self):
+        playing, done = self.switch_to_spotify(refuse=True)
+        with self.assertRaises(subprocess.CalledProcessError):
+            native.media('switch', 'Spotify')
+        self.assertEqual(playing, {'com.cosmotune.app'})
+        self.assertEqual(done, ['Cosmotune pause', 'Spotify play', 'Cosmotune resume'])
+
+    def test_a_seek_shows_at_once(self):
+        native.media()
+        self.assertEqual(native.media('seek', 90.)['pos'], 90.)
+
     def test_a_control_does_not_follow_a_player_change_between_polls(self):
         native.media()
         self.system.return_value = dict(self.system.return_value, app='Browser',
@@ -121,11 +160,12 @@ class MacPlayers(unittest.TestCase):
         self.assertEqual([self.real_cover(('Rain', 'Band')) for _ in range(3)], [None] * 3)
         self.assertEqual(self.script.call_count, 3)
 
-    def test_an_unanswered_question_for_music_does_not_hold_the_song(self):
+    def test_an_unanswered_question_for_music_holds_a_song_only_once(self):
         self.script.side_effect = subprocess.TimeoutExpired('osascript', 5)
-        self.assertIsNone(self.real_cover(('Snow', 'Band')))
+        self.assertEqual([self.real_cover(('Snow', 'Band')) for _ in range(3)], [None] * 3)
+        self.script.assert_called_once()
         self.script.side_effect, self.script.return_value = None, '«data JPEGFFD8»'
-        self.assertEqual(self.real_cover(('Snow', 'Band')), b'\xff\xd8')
+        self.assertEqual(self.real_cover(('Hail', 'Band')), b'\xff\xd8')
 
     def test_pause_stays_pause_if_the_player_changes_state_before_the_click_arrives(self):
         from drift import Hub
@@ -161,6 +201,8 @@ class NowPlaying(unittest.TestCase):
         self.enterContext(patch.object(mac_media, 'player_path', return_value=self.path))
         self.enterContext(patch.object(mac_media.Foundation, 'NSClassFromString', return_value=self.request))
         self.enterContext(patch.object(mac_media.time, 'time', return_value=1010.))
+        self.clock = self.enterContext(patch.object(mac_media.time, 'monotonic', return_value=50.))
+        self.enterContext(patch.object(mac_media, 'kept', ({}, 0.)))
         self.tool = self.enterContext(patch.object(mac_media.subprocess, 'check_output', return_value=b'{}'))
 
     def withhold(self, **said):
@@ -201,6 +243,17 @@ class NowPlaying(unittest.TestCase):
         for error in (subprocess.TimeoutExpired('osascript', 3), subprocess.CalledProcessError(1, 'osascript'), OSError()):
             self.tool.side_effect = error
             self.assertIsNone(self.media.now_playing(), error)
+
+    def test_one_slow_answer_does_not_lose_the_song(self):
+        self.withhold()
+        self.media.now_playing()
+        self.tool.side_effect = subprocess.TimeoutExpired('osascript', 3)
+        self.assertEqual(self.media.now_playing()['title'], 'Söng')
+        self.clock.return_value = 65.
+        self.assertIsNone(self.media.now_playing())
+        self.clock.return_value = 50.
+        self.client.bundleIdentifier = lambda: 'example.browser'
+        self.assertIsNone(self.media.now_playing())
 
     def test_apples_tool_is_only_started_when_it_is_needed(self):
         self.media.now_playing()

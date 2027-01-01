@@ -21,6 +21,7 @@ from playhead import Playhead
 COMMANDS = {'resume': 0, 'pause': 1, 'play': 2, 'next': 4, 'previous': 5}
 SEEK = 24
 cosmotune_clock = Playhead()
+kept = {}, 0.
 
 
 @cache
@@ -156,10 +157,19 @@ function run() {
 }""".replace('SEEK', str(SEEK))
 
 
-def told_to_apple():
+def told_to_apple(bundle):
     """The song as macOS tells it to osascript, which is Apple's own program."""
-    return json.loads(subprocess.check_output(['/usr/bin/osascript', '-l', 'JavaScript', '-e', ASK],
-                                              timeout=3, stderr=subprocess.DEVNULL) or b'{}')
+    global kept
+    try:
+        song = json.loads(subprocess.check_output(['/usr/bin/osascript', '-l', 'JavaScript', '-e', ASK],
+                                                  timeout=3, stderr=subprocess.DEVNULL))
+        kept = song, time.monotonic()
+    except (ValueError, OSError, subprocess.SubprocessError):
+        # A busy Mac may be slow once. The same player keeps its song for a moment.
+        song, at = kept
+        if song.get('bundle') != bundle or time.monotonic() - at > 10:
+            raise
+    return song
 
 
 def now_playing():
@@ -172,7 +182,7 @@ def now_playing():
             song = told_here(path, request)
             here = song is not None
             if not here:
-                song = told_to_apple()
+                song = told_to_apple(path.client().bundleIdentifier())
             bundle, title, artist = (str(song.get(k) or '') for k in ('bundle', 'title', 'artist'))
             playing = bool(song['playing']) if bundle else False
             if not bundle or not playing and not (title or artist):
