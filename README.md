@@ -2,7 +2,7 @@
 <h1 align="center">Drift</h1>
 <p align="center">A notch at the top of your Windows PC or Mac. Hover, and it opens to your music, timers, tasks and files.<br>New: a planner for your days, habits, health, home and money. It opens from the notch on Windows.</p>
 
-<p align="center"><a href="#download"><b>Download</b></a> · <a href="https://drift.shutterisland.in/planner/"><b>Try the planner in your browser</b></a> · <a href="https://drift.shutterisland.in/">Website</a> · <a href="app/README.md">User guide</a> · <a href="https://github.com/Vijay-Janarthanan/drift/releases/tag/v1.8.4">What is new in 1.8.4</a></p>
+<p align="center"><a href="#download"><b>Download</b></a> · <a href="https://drift.shutterisland.in/planner/"><b>Try the planner in your browser</b></a> · <a href="https://drift.shutterisland.in/">Website</a> · <a href="app/README.md">User guide</a> · <a href="https://github.com/Vijay-Janarthanan/drift/releases/tag/v1.9.0">What is new in 1.9.0</a></p>
 
 <p align="center"><img src="media/tab.webp" width="820" alt="The notch opens at the top of the desktop on its 2026 tab. The pointer ticks off a morning walk, adds a glass of water and looks at the week and the year, and the notch folds away"></p>
 
@@ -12,15 +12,15 @@ Drift is free. There is no account, and what you write stays on your computer.
 
 <a id="download"></a>
 
-## Download Drift 1.8.4
+## Download Drift 1.9.0
 
 | Computer | Download | Also available |
 | --- | --- | --- |
-| Windows 10 or 11 · x64 | [Setup EXE · 41.9 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/Drift-Setup-x64.exe) | [Portable ZIP · 41.6 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/Drift-Windows-x64.zip) |
-| Mac · Apple silicon | [DMG · 85.3 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/Drift-Apple-Silicon.dmg) | [ZIP · 82.0 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/Drift-Apple-Silicon.zip) |
-| Mac · Intel | [DMG · 85.0 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/Drift-Intel.dmg) | [ZIP · 81.6 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/Drift-Intel.zip) |
+| Windows 10 or 11 · x64 | [Setup EXE · 41.9 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/Drift-Setup-x64.exe) | [Portable ZIP · 41.6 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/Drift-Windows-x64.zip) |
+| Mac · Apple silicon | [DMG · 85.3 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/Drift-Apple-Silicon.dmg) | [ZIP · 82.0 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/Drift-Apple-Silicon.zip) |
+| Mac · Intel | [DMG · 85.0 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/Drift-Intel.dmg) | [ZIP · 81.6 MB](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/Drift-Intel.zip) |
 
-[Release notes](https://github.com/Vijay-Janarthanan/drift/releases/tag/v1.8.4) · [SHA-256 checksums](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/SHA256SUMS.txt) · [All versions](https://github.com/Vijay-Janarthanan/drift/releases) · [Optional Chrome and Edge extension](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/Drift-Browser.zip)
+[Release notes](https://github.com/Vijay-Janarthanan/drift/releases/tag/v1.9.0) · [SHA-256 checksums](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/SHA256SUMS.txt) · [All versions](https://github.com/Vijay-Janarthanan/drift/releases) · [Optional Chrome and Edge extension](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/Drift-Browser.zip)
 
 **Windows Setup:** Quit Drift from the tray, run `Drift-Setup-x64.exe`, then open Drift from Start. Setup installs for your account in `%LOCALAPPDATA%\Programs\Drift` by default. You can choose another empty folder on the first install.
 
@@ -32,12 +32,12 @@ Drift is free. There is no account, and what you write stays on your computer.
 
 **The planner window** is part of the Windows downloads. It uses WebView2, which comes with Windows 11 and with most Windows 10 computers. If it is missing, Drift says so and shows where Microsoft offers it for free. The Mac downloads have the year tab and the tasks, not the window.
 
-The builds are unsigned. Your system may show a warning. Check the source and [verify your download](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.8.4/SHA256SUMS.txt) before opening it.
+The builds are unsigned. Your system may show a warning. Check the source and [verify your download](https://github.com/Vijay-Janarthanan/drift/releases/download/v1.9.0/SHA256SUMS.txt) before opening it.
 
 Hover at the top of the screen to open Drift. Right-click the notch for **Settings** or use the tray or menu bar. Under **Notch**, choose one monitor or several. Companions need a visible notch on the top edge.
 
 <!-- download-counts -->
-**403 desktop downloads** across 19 stable releases as of 1 Jan 2027 UTC. Windows accounts for 149, Apple silicon 127 and Intel Macs 127.
+**435 desktop downloads** across 20 stable releases as of 1 Jan 2027 UTC. Windows accounts for 162, Apple silicon 136 and Intel Macs 137.
 <!-- /download-counts -->
 
 [See live counts by platform](https://drift.shutterisland.in/#download). GitHub counts each download of a desktop EXE, ZIP or DMG, including repeats. The totals exclude the browser extension, character packs and checksum files.
@@ -137,7 +137,7 @@ Drift reads local session logs and keeps the tally on your computer. The dollar 
 
 <img src="media/command.webp" width="820" alt="A line to type in opens in the notch. The letters spot find an app, a sum shows its answer, and a timer of ten minutes starts and counts in the closed notch">
 
-Press the magnifying glass in the open notch, or **Ctrl + Alt + Enter** on Windows, and type a few words: `spotify`, `timer 10 minutes`, `volume 40`, `15% of 240` or `remind me to call Mum tomorrow at 5`. Drift shows what it would do, and Enter does it. What you type stays on your computer. [Everything it understands](app/README.md#command-box)
+Press the magnifying glass in the open notch, or **Ctrl + Alt + Enter** on Windows, and type a few words: `spotify`, `timer 10 minutes`, `volume 40`, `15% of 240`, `5 miles in km`, `time in London` or `remind me to call Mum tomorrow at 5`. Drift shows what it would do, and Enter does it. What you type stays on your computer. [Everything it understands](app/README.md#command-box)
 
 ### Hover and it opens
 
@@ -156,7 +156,9 @@ Press the magnifying glass in the open notch, or **Ctrl + Alt + Enter** on Windo
 ### Small jobs, done from the notch
 
 - **Downloads** open a second notch with the progress, then the finished file with Show in folder
-- **Files from your phone**: scan a code, pick photos, and they land on the Shelf. No app and no account, only the same Wi-Fi
+- **Files to and from your phone**: scan a code, then pick photos on the phone or get files from the Shelf there. No app and no account, only the same Wi-Fi
+- **Volume for each app** on Windows, and the choice of speakers, headphones or a screen on Windows and Mac
+- **Quick switches** for Wi-Fi, dark mode and the microphone, and for Bluetooth on Windows
 - **Your next meeting** counts down and has a Join button. Paste the calendar link from Google, Outlook or iCloud
 - **Copy text from the screen**: drag over a picture or a video and the words are on your clipboard (Windows)
 - **Convert and shrink** photos and PDFs that sit on the Shelf
@@ -199,7 +201,7 @@ There is no account and no telemetry. Notes, tasks, clipboard and everything you
 
 Everything is in one folder: `%LOCALAPPDATA%\Drift` on Windows, `~/Library/Application Support/Drift` on a Mac. Copy it and you have a second copy of all of it.
 
-Files from your phone go straight to your computer over your own Wi-Fi. Text on the screen is read on your computer.
+Files between your phone and your computer go straight over your own Wi-Fi. That link is not encrypted. Text on the screen is read on your computer.
 
 ## Build it yourself
 
