@@ -151,6 +151,12 @@ To use other keys, or none, go to Settings, General, More options, **Open the co
 
 Every widget can do this except Tools and Companion.
 
+### Music on Mac
+
+Start playback in a player such as Cosmotune, then open **Music** in the notch. If macOS shares the current track with Drift, you can see the song and control playback. Press the headphones button to choose a player. When several players are available, you can also switch between them below the playback controls.
+
+Drift can also read Music and Spotify directly. If macOS asks to let Drift control either app, allow it to use that player. Other players depend on what macOS shares, and some apps don't offer artwork or seeking.
+
 ### Lyrics
 
 1. Play a song, open the music widget and press the button for the lyrics.
@@ -350,7 +356,7 @@ The files are not encrypted, apart from the two in the table. Whoever can open y
 | Shortcuts that work in any app | Yes | No |
 | Start at sign-in from the settings of Drift | Yes | No. Add Drift under Login Items in the settings of macOS |
 | Dot for microphone and camera | Yes | No. macOS shows its own |
-| Music control | Players that talk to Windows | Music and Spotify. macOS asks for permission |
+| Music control | Players that talk to Windows | The current Now Playing app when available, plus Music and Spotify with permission |
 
 ## If something goes wrong
 

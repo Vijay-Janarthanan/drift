@@ -208,8 +208,10 @@ class Studio:
         self.h.media('switch',source);self.h.refresh()
     def source_choices(self):
         choices=[('Follow system player',lambda:self.set_source(''))]
-        for src in native.sources:
-            choices.append(((native.app_name(src) if hasattr(native,'app_name') else src)[:44],lambda s=src:self.switch(s)))
+        if WIN:players=((src,native.app_name(src)) for src in native.sources)
+        else:players=((p['id'],p['app']) for p in self.h.track.get('players',[]))
+        for src,name in players:
+            choices.append((name[:44].replace('&','&&'),lambda s=src:self.switch(s)))
         choices.append(('Drift ambient tracks',None))
         choices.extend((s,lambda j=j:self.set_source(j)) for j,s in enumerate(tracks))
         if self.o['favorites']:

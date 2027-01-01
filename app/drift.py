@@ -580,7 +580,10 @@ class Hub(QObject):
         self.job('mend',task)
     def unmended(self):
         s=self.stuck=self.Signal('note','Drift','That did not repair it','Sign out of Windows and in again. Then your music shows here.',seconds=12,session='drift-media');s.icon='Info';self.relay.push(s)
-    def media(self,k,val=0):self.job('switch' if k=='switch' else 'control',lambda:native.media(k,val))
+    def media(self,k,val=0):
+        # Capture the button the user saw. A toggle can undo a pause that has just reached the player.
+        if not WIN and k=='play' and self.track:k='pause' if self.track.get('playing') else 'resume'
+        self.job('switch' if k=='switch' else 'control',lambda:native.media(k,val))
     def adjust(self,i,light,d):
         if light:
             index=self.app.screens().index(i.scr)
