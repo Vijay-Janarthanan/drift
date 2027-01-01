@@ -227,7 +227,7 @@ Moko the gecko has a new realistic look. He hangs by one hand, climbs hand over 
 
 - **Change** takes you to the Characters page. **Show companion** hides it everywhere and brings it back.
 - **All tricks** lists everything it can do and plays what you pick. **Surprise me** picks one. Tricks need **Animations** under Look and a notch at the top of a display. If something is playing, the newest wish waits its turn.
-- **Does tricks by itself:** Never, Rarely, Sometimes or Often.
+- **Does tricks by itself:** Never, Rarely, Sometimes or Often. With Never, a hero also stays on his display when your pointer moves to another one.
 - **Reacts to what I do:** to music, timers, alerts and your pointer. It keeps on for as long as the music plays or the timer runs.
 - **Visitors** decides whether others come by. **Speech bubbles** are words on the screen, without sound. **Outfit** follows the theme until you choose one.
 - **More options** has the personality (Calm, Playful, Mischievous or Cinematic), friendship, a hat, its face in the notch, visitors, games and quiet times. **Keep calm** allows only small moves: **Automatic** does so during a focus timer or a full-screen app.

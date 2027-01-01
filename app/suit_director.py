@@ -314,6 +314,7 @@ class Director:
             self._pending.pop('cursor',None)
 
         # Match actual Qt screens, not model names (two monitors can share one).
+        self._destination = None
         other = self._screens()
         if other:
             from PySide6.QtGui import QCursor
@@ -323,10 +324,12 @@ class Director:
                 self._pointer,self._pointer_since = dest,s.clock
             if dest is not None and s.clock-self._pointer_since>=1.25:
                 self._destination = dest
-                self._offer('transfer')
-                return
-        self._destination = None
-        self._pending.pop('transfer',None)
+        # Following the pointer is a trick nobody picked, so not with tricks on Never.
+        # The destination stays known for a flight that somebody picks.
+        if self._destination is not None and self.o.get('adventure')!='Never':
+            self._offer('transfer')
+        else:
+            self._pending.pop('transfer',None)
 
     def step(self,dt):
         s = self.stage

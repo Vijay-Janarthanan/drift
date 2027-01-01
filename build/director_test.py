@@ -78,6 +78,31 @@ def events():
     tick()
     tick(1.35)
     assert history.pop()=='transfer' and director.destination() is target
+    # With tricks on Never he stays where he is, however long the pointer is over there. What he reacts to stays, and so does the flight somebody picks.
+    options['adventure']='Never'
+    director._cooldown.clear()
+    n=len(history)
+    for _ in range(4):
+        tick(20)
+    assert len(history)==n,('stays on his display',history[n:])
+    assert director.destination() is target,'a flight somebody picks still goes to the pointer'
+    hub.suit_delivery+=1
+    event('delivery')
+    options['adventure']='Normal'
+    tick()
+    tick(1.35)
+    assert history.pop()=='transfer','and with tricks he follows again'
+    # Switched off while the flight is already due.
+    director._cooldown.clear()
+    stage.performing=True
+    tick(1.35)
+    assert 'transfer' in director._pending
+    options['adventure']='Never'
+    stage.performing=False
+    n=len(history)
+    tick()
+    assert len(history)==n,('the setting counts at once',history[n:])
+    options['adventure']='Normal'
     hub.windows={}
     assert director.destination() is None
     hub.battery.percent=60
