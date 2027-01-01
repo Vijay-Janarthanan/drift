@@ -507,13 +507,27 @@ else:
         if app and not app.isTerminated():app.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
     def let_forward():pass
     def power_settings():subprocess.Popen(['open','x-apple.systempreferences:com.apple.preference.battery'])
+    from mac_media import now_playing,remote_command,seconds
+    script_players={'com.spotify.client':('Spotify',1000),'com.apple.Music':('Music',1)}
+    def player_command(player,action,value=0):
+        if player.get('bundle'):
+            return remote_command(player['bundle'],action,value)
+        # Only the two fixed names in script_players ever go into AppleScript.
+        command={'play':'playpause','resume':'play','pause':'pause','next':'next track','previous':'previous track',
+                 'seek':f'set player position to {seconds(value)}'}[action]
+        osa('tell application "'+player['source']+'" to '+command)
     def media(action=None,value=0):
         global sources,preferred,last
-        sources=[]
         running={a.bundleIdentifier() for a in AppKit.NSWorkspace.sharedWorkspace().runningApplications()}
+        system=now_playing()
         found=[]
-        for name,bid,factor in [('Spotify','com.spotify.client',1000),('Music','com.apple.Music',1)]:
-            if bid not in running:continue
+        if system:
+            # Keep Music and Spotify's source IDs stable if the system player changes.
+            if system['bundle'] in script_players:
+                system['source']=script_players[system['bundle']][0]
+            found.append(system)
+        for bid,(name,factor) in script_players.items():
+            if bid not in running or system and system['bundle']==bid:continue
             try:
                 lines=osa(f'''tell application "{name}"
 if player state is stopped then return ""
@@ -521,30 +535,43 @@ set t to current track
 return (player state as string) & linefeed & (player position as string) & linefeed & (duration of t as string) & linefeed & name of t & linefeed & artist of t
 end tell''').splitlines()
                 if len(lines)<4:continue
-                data=dict(title=lines[3],artist=lines[4] if len(lines)>4 else name,playing=lines[0]=='playing',
-                          pos=float(lines[1].replace(',','.')),duration=float(lines[2].replace(',','.'))/factor,seek=True,source=name)
-                sources.append(name);found.append(data)
+                duration=seconds(lines[2])/factor
+                found.append(dict(title=lines[3],artist=lines[4] if len(lines)>4 else name,playing=lines[0]=='playing',
+                                  pos=seconds(lines[1]),duration=duration,seek=bool(duration),source=name,app=name))
             except (ValueError,subprocess.SubprocessError):continue
-        # The same rule as on Windows: the one playing is shown, a pick wins among the playing ones or when none plays.
+        # A pick wins among the playing ones or when none plays. A pause keeps the last player.
         found.sort(key=lambda d:not d['playing'])
-        pick=next((d for d in found if d['source']==preferred),None) if preferred else None
-        before=next((d for d in found if d['source']==last),None) if last else None
-        result=pick if pick and (pick['playing'] or not found[0]['playing']) else found[0] if found and found[0]['playing'] else before or (found[0] if found else {})
+        sources=[d['source'] for d in found]
+        players={d['source']:d for d in found}
+        pick=players.get(preferred)
         if action=='switch':
-            result=next((d for d in found if d['source']==value),None)
+            result=players.get(value)
             if not result:raise RuntimeError('Player closed')
             if not result['playing']:
+                player_command(result,'resume')
+                result['playing']=True
                 for d in found:
-                    if d is not result and d['playing']:osa('tell application "'+d['source']+'" to pause');d['playing']=False
-                osa('tell application "'+value+'" to play');result['playing']=True
-            preferred=value;action=None
-        if result:last=result['source']
-        if result:result['players']=[dict(id=d['source'],app=d['source'],title=d['title'],artist=d['artist'],playing=d['playing'],shown=d is result) for d in found]
-        if action:
-            if not result:raise RuntimeError()
-            command={'play':'playpause','next':'next track','previous':'previous track','seek':f'set player position to {float(value)}'}[action]
-            osa('tell application "'+result['source']+'" to '+command)
-        if result and result['source']=='Music':
+                    if d is result or not d['playing']:continue
+                    try:player_command(d,'pause')
+                    except (RuntimeError,subprocess.SubprocessError):continue
+                    d['playing']=False
+                found.sort(key=lambda d:not d['playing'])
+            preferred=value
+        else:
+            if not found:
+                if action:raise RuntimeError('Player closed')
+                return {}
+            if pick and (pick['playing'] or not found[0]['playing']):result=pick
+            elif found[0]['playing']:result=found[0]
+            else:result=players.get(last,found[0])
+            # A control was pressed on the player shown at the last poll.
+            # If another app took over, refresh the display and leave it alone.
+            if action and (not last or last==result['source']):
+                player_command(result,action,value)
+                if action in ('pause','resume'):result['playing']=action=='resume'
+        last=result['source']
+        result['players']=[dict(id=d['source'],app=d['app'],title=d['title'],artist=d['artist'],playing=d['playing'],shown=d is result) for d in found]
+        if not result.get('bundle') and result['source']=='Music':
             try:
                 # Apple Music exposes embedded artwork without a network lookup.
                 import Foundation
