@@ -64,6 +64,40 @@ if WIN:
     def awake(on):
         """Keep the computer and the screen on. Windows ties this to the calling thread, so call it from the main one."""
         return bool(c.windll.kernel32.SetThreadExecutionState(0x80000003 if on else 0x80000000))
+    # ---- lock, sleep, and the bin
+    def lock():return bool(c.windll.user32.LockWorkStation())
+    def allowed():
+        """Windows lets a program end or pause the computer only after it asked for that right."""
+        class Right(c.Structure):_fields_=[('count',w.DWORD),('low',w.DWORD),('high',w.LONG),('on',w.DWORD)]
+        a=c.WinDLL('advapi32',use_last_error=True);token=w.HANDLE();right=Right(1,0,0,2);c.windll.kernel32.GetCurrentProcess.restype=w.HANDLE
+        if not a.OpenProcessToken(w.HANDLE(c.windll.kernel32.GetCurrentProcess()),0x28,c.byref(token)):return False
+        try:return bool(a.LookupPrivilegeValueW(None,'SeShutdownPrivilege',c.byref(right,4)) and a.AdjustTokenPrivileges(token,False,c.byref(right),0,None,None)) and c.get_last_error()==0
+        finally:c.windll.kernel32.CloseHandle(token)
+    def naps():
+        """How this computer sleeps: 'deep', 'light' as tablets do, or '' when it cannot."""
+        seen=(c.c_ubyte*256)();power=c.WinDLL('powrprof');power.GetPwrCapabilities.restype=c.c_ubyte
+        if not power.GetPwrCapabilities(seen):return ''
+        return 'deep' if any(seen[3:6]) else 'light' if seen[20] else ''
+    def sleep():
+        end=time.time()+2
+        while c.windll.user32.GetAsyncKeyState(0x0d)&0x8000 and time.time()<end:time.sleep(.02)   # Letting go of Enter would wake it again.
+        time.sleep(.4);how=naps()
+        if how=='deep':allowed();power=c.WinDLL('powrprof');power.SetSuspendState.restype=c.c_ubyte;return bool(power.SetSuspendState(False,False,False))
+        if how=='light':return bool(c.windll.user32.PostMessageW(w.HWND(0xffff),0x112,w.WPARAM(0xf170),w.LPARAM(2)))   # These sleep as soon as the screen is off.
+        return False
+    def bin():
+        """How many things lie in the Recycle Bin, and how many bytes."""
+        class Held(c.Structure):_fields_=[('size',w.DWORD),('bytes',c.c_int64),('count',c.c_int64)]
+        a=Held(c.sizeof(Held))
+        if c.windll.shell32.SHQueryRecycleBinW(None,c.byref(a)):raise OSError('The Recycle Bin does not answer')
+        return a.count,a.bytes
+    def empty():
+        """For good. Whoever calls this has asked before."""
+        no=c.windll.shell32.SHEmptyRecycleBinW(None,None,7)   # It also says no when the bin was empty, and yes when something stayed.
+        try:left=bin()[0]
+        except OSError:left=no
+        if left:raise OSError('The Recycle Bin could not be emptied')
+        return True
     def veil(window,on):
         """Leave a window out of screen sharing, recordings and screenshots. It stays visible on this screen."""
         return bool(c.windll.user32.SetWindowDisplayAffinity(w.HWND(int(window.winId())),0x11 if on else 0))
@@ -111,7 +145,7 @@ if WIN:
                 if not name or cm.CM_Locate_DevNodeW(c.byref(node),name,0):continue
                 box=prop(node,BOX)
                 if not box:continue
-                row=found.setdefault(box,dict(name='',level=None,on=False,kind='Devices'))
+                row=found.setdefault(box,dict(name='',level=None,on=False,kind='Devices',input=False));row['input']|=steers(name)
                 level=prop(node,LEVEL)
                 if level is not None and level<=100:row['level']=level
                 if prop(node,LINKED):row['on']=True
@@ -120,7 +154,7 @@ if WIN:
                 if kind in ('media','audioendpoint'):row['kind']='Music'
                 elif kind=='mouse':row['kind']='Mouse'
                 elif kind=='keyboard':row['kind']='Keyboard'
-        return sorted((dict(name=a['name'],level=a['level'],kind=guess(a['name'],a['kind'])) for a in found.values() if a['on'] and a['name']),key=lambda a:a['name'].lower())
+        return sorted((dict(name=a['name'],level=a['level'],kind=guess(a['name'],a['kind']),input=a['input']) for a in found.values() if a['on'] and a['name']),key=lambda a:a['name'].lower())
 
     # ---- text in a picture
     def read_text(image):
@@ -209,6 +243,20 @@ else:
         if helper:helper.terminate();helper=None
         if on:helper=subprocess.Popen(['/usr/bin/caffeinate','-di','-w',str(os.getpid())])
         return True
+    # ---- lock, sleep, and the bin
+    def lock():
+        try:
+            if not c.CDLL('/System/Library/PrivateFrameworks/login.framework/Versions/Current/login').SACLockScreenImmediate():return True
+        except (OSError,AttributeError):pass
+        subprocess.run(['/usr/bin/pmset','displaysleepnow'],check=True,timeout=20);return True
+    def sleep():time.sleep(.8);subprocess.run(['/usr/bin/pmset','sleepnow'],check=True,timeout=20);return True   # Letting go of Enter would wake it again.
+    def bin():
+        """How many things lie in the Trash. The Finder does not say how large they are."""
+        import native
+        return int(native.osa('tell application "Finder" to count items of trash')),None
+    def empty():
+        """For good. Whoever calls this has asked before."""
+        subprocess.run(['/usr/bin/osascript','-e','tell application "Finder" to empty trash'],check=True,timeout=300,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);return True
     def veil(window,on):
         import objc
         native=objc.objc_object(c_void_p=int(window.winId())).window()
@@ -272,6 +320,9 @@ def write_private(path,data):
     try:scratch.replace(path)
     finally:scratch.unlink(missing_ok=True)
 
+def steers(name):
+    """Whether a part of a Bluetooth device is a mouse, a keyboard or the like. Many have a name that does not say so."""
+    return bool(re.match(r'BTH(ENUM\\\{00001124|LEDEVICE\\\{00001812)-',name,re.I))
 def guess(name,kind='Devices'):
     """Which picture fits a device."""
     for k,words in (('Music','buds pods headphone headset headphones airdopes earphone wh- wf- soundcore beats jbl boat bose jabra speaker'),('Mouse','mouse mx master trackpad'),('Keyboard','keyboard keys k380'),('Play pad','controller gamepad dualsense')):

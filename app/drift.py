@@ -559,7 +559,7 @@ class Hub(QObject):
             try:v=fn()
             except Exception as ex:self.done.emit(k,None,ex)
             else:self.done.emit(k,v,None)
-        (self.player if k in ('media','control','switch') else self.audio if k=='volume' or k.startswith('vol:') else self.pool).submit(task)
+        (self.player if k in ('media','control','switch') else self.audio if k in ('volume','mixer','mix','outs','out','mic','switch:mic') or k.startswith('vol:') else self.pool).submit(task)
     def listening(self):
         """Whether Windows still answers what plays. When it does not for a quarter of a minute, say so once and offer to repair it."""
         now=time.monotonic();self.hung+=min(1.,max(0.,now-self.looped));self.looped=now   # A computer that slept does not count.
@@ -587,7 +587,7 @@ class Hub(QObject):
             self.job('bright:'+i.name,lambda:native.brightness(d*5,index))
         else:self.job('vol:'+i.name+':'+str(time.time()),lambda:native.volume('mute' if d=='mute' else d*2))
     def meter(self,i,k):
-        if i and i.isVisible() and i.panel not in ('Prompter','Command'):
+        if i and i.isVisible() and i.panel not in ('Prompter','Command','Volume'):
             i.hud=k;i.until=time.time()+1.6;i.refresh()
     @Slot(str,object,object)
     def receive(self,k,v,err):
@@ -650,6 +650,7 @@ class Hub(QObject):
             if err:
                 if i and k!='volume':i.card('Volume unavailable','Check the active output')
                 return
+            if k=='volume' and self.handy.mixer.busy:return   # Somebody moves a slider. This answer is older.
             changed=(self.vol,self.muted)!=v
             self.vol,self.muted=v
             # macOS shows its own indicator when the volume keys are used.
@@ -681,7 +682,7 @@ class Hub(QObject):
         self.next[k]=now+n
         return True
     def volume_shown(self):
-        return 'Volume' in (self.o['left'],self.o['center'],self.o['right']) or any(i.isVisible() and i.panel in ('Home','Media','Lyrics','Tools') for i in self.notches())
+        return 'Volume' in (self.o['left'],self.o['center'],self.o['right']) or any(i.isVisible() and i.panel in ('Home','Media','Lyrics','Tools','Volume') for i in self.notches())
     def read_panel(self):
         panels=[i.panel for i in self.notches() if i.isVisible()]
         if self.o['system'] and 'System' in panels and self.ready('stats',2):self.job('stats',stats)
@@ -779,12 +780,17 @@ class Hub(QObject):
         interval=32 if fast or any(a.hoverAt for a in self.windows.values()) else 45 if acting else 160 if any(a.panel for a in self.windows.values()) else 205
         if self.pulse.interval()!=interval:self.pulse.setInterval(interval)
 
+def vanish(code=0):
+    """End at once. os._exit alone still lets Qt hand out its last messages on Windows, and Python may then wait for a thread that is gone already."""
+    sys.stdout and sys.stdout.flush()
+    if WIN:import ctypes as c;c.windll.kernel32.TerminateProcess(c.c_void_p(-1),c.c_uint(code))
+    os._exit(code)
 def leave(pools,wait=3.):
     """End without waiting for a question to the system that never gets an answer. Python itself would wait for it for ever, and an update with it."""
     end=time.monotonic()+wait
     for t in [t for a in pools for t in a._threads]:
         t.join(max(0.,end-time.monotonic()))
-        if t.is_alive():sys.stdout and sys.stdout.flush();os._exit(0)
+        if t.is_alive():vanish()
 def main():
     app=QApplication(sys.argv)
     app.setStyleSheet("""QMenu,QDialog,QDialog QLabel,QToolTip{background:#101114;color:#f3f3f6;font-size:13px}

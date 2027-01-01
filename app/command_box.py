@@ -4,7 +4,7 @@ The notch never takes the keyboard, so nobody loses what they are typing when it
 type, so a small window of its own lies over the first row of the notch and holds the text. The notch draws everything else."""
 from art import *
 from core import *
-import command,native
+import bridge,command,native
 from motion import clamp
 from PySide6.QtCore import QObject,QEvent,QTimer,QUrl,QStandardPaths
 from PySide6.QtGui import QDesktopServices,QCursor,QPalette
@@ -53,7 +53,7 @@ class Field(QWidget):
 class CommandBox(QObject):
     def __init__(self,h):
         super().__init__(h);self.h=h;self.i=None;self.field=None;self.keys=None;self.taken=False
-        self.text='';self.rows=[];self.at=-1;self.apps=None;self.asked=0.;self.icons={};self.sharp={};self.eager=False;self.front=None;self.n=0;self.names={};self.later=[]   # Messages that came while somebody was typing.
+        self.text='';self.rows=[];self.at=-1;self.asking=False;self.apps=None;self.asked=0.;self.icons={};self.sharp={};self.eager=False;self.front=None;self.n=0;self.names={};self.later=[]   # Messages that came while somebody was typing.
         self.copy=lambda t:QApplication.clipboard().setText(t);self.show_url=lambda u:QDesktopServices.openUrl(QUrl(u))
     # ---- the shortcut
     def listen(self):
@@ -105,7 +105,7 @@ class CommandBox(QObject):
             if self.i:self.close(False)
             self.begin(i)
     def begin(self,i):
-        self.i=i;self.text='';self.rows=[];self.at=-1;self.eager=False;self.front=native.before() if real() else None
+        self.i=i;self.text='';self.rows=[];self.at=-1;self.eager=self.asking=False;self.since=0.;self.front=native.before() if real() else None
         if not self.field:self.field=Field(self)
         f=self.field;f.active=False;f.edit.clear();i.refresh();f.dress(i.look,i.zoom);f.winId();i.winId()
         if f.windowHandle() and i.windowHandle():f.windowHandle().setTransientParent(i.windowHandle())   # Always above its notch.
@@ -131,8 +131,8 @@ class CommandBox(QObject):
     def typed(self,text):self.text=text;self.eager=False;self.think()
     def fill(self,text):self.field.edit.setText(text);self.text=text;self.think();self.focus()
     def think(self):
-        h=self.h;t=h.timer;song=h.studio.song();now=self.text.strip()
-        self.rows=command.read(now,self.apps or (),o=h.o,playing=bool(song.get('playing')) if h.o['media'] else None,timer=('running' if t.until else 'paused',t.remaining()) if t.total else None)
+        self.asking=False;h=self.h;t=h.timer;song=h.studio.song();now=self.text.strip()
+        self.rows=command.read(now,self.apps or (),o=h.o,playing=bool(song.get('playing')) if h.o['media'] else None,timer=('running' if t.until else 'paused',t.remaining()) if t.total else None,on=h.handy.switches.on)
         self.at=0 if self.rows and self.rows[0].sure else -1;self.pictures();self.changed()
     def changed(self):
         if self.i:self.i.refresh();self.i.repaint_area()
@@ -154,6 +154,9 @@ class CommandBox(QObject):
     # ---- doing it
     def act(self,a):
         h=self.h;i=self.i;o=h.o;kind,*v=a.do;y=h.handy;away=kind in ('open','folder','web','planner','snip')
+        if kind=='keep':self.close();return
+        if kind=='bin':   # The box stays, and asks.
+            self.asking=True;self.rows=[command.row(120,f'Looking into the {command.BIN}',None,'Delete')];self.at=-1;self.changed();h.job('bin',lambda:self.quietly(bridge.bin)[1]);return
         if kind=='settings':   # While Drift has the keyboard, its window may take it over.
             h.settings();v[0] and h.pref.find.edit.setText(v[0]);self.close(False);return
         if away:native.let_forward()
@@ -172,11 +175,16 @@ class CommandBox(QObject):
         elif kind in ('volume','volume.by','mute'):h.job('vol:'+i.name+':'+str(time.time()),lambda:{'volume':native.volume_to,'volume.by':native.volume,'mute':native.mute}[kind](v[0]))
         elif kind in ('light','light.by'):
             index=h.app.screens().index(i.scr);h.job('bright:'+i.name,lambda:(native.brightness_to if kind=='light' else native.brightness)(v[0],index))
+        elif kind in ('lock','sleep'):h.job('bin:'+kind,lambda:all(self.quietly(getattr(bridge,kind))))
+        elif kind=='bin.empty':say(f'Emptying the {command.BIN}','','Delete');h.job('bin:empty',lambda:all(self.quietly(bridge.empty)))
         elif kind=='music':h.studio.media(v[0])
         elif kind=='page':
-            i.activate(v[0]) if v[0] in ('Phone','Devices','Prompter') else i.showpanel(v[0])
+            i.activate(v[0]) if v[0] in ('Phone','Devices','Prompter','Volume') else i.showpanel(v[0])
             if i.leaveAt:i.leaveAt=time.time()+12   # The hand is on the keyboard and not on the notch, so it needs time to be read.
         elif kind=='planner':h.openday(i)
+        elif kind=='switch':
+            s=y.switches;s.ask(*v)
+            if s.on.get(v[0]) is v[1]:say(a.title.replace('Turn ','',1)[:1].upper()+a.title.replace('Turn ','',1)[1:] if v[0]!='mic' else 'The microphone is on' if v[1] else 'The microphone is muted','',a.icon)
         elif kind=='snip':y.snip()
         elif kind=='awake':y.stay(v[0]);say('The computer stays awake' if y.awake else 'The computer can sleep again','Until you switch it off' if y.awake<0 else 'Until '+y.staying()[3:] if y.awake else '','Awake')
         elif kind=='task':
@@ -205,13 +213,25 @@ class CommandBox(QObject):
         if k=='apps':
             if not err:self.apps=v
             elif self.apps is None:self.apps=[]
-            if self.i:
+            if self.i and not self.asking:
                 do=self.rows[self.at].do if 0<self.at<len(self.rows) else None;eager=self.eager
                 if self.text.strip():
                     self.think()
                     if do:self.at=next((j for j,a in enumerate(self.rows) if a.do==do),self.at);self.changed()
                     if eager and self.at>=0:self.enter()
                 else:self.pictures();self.changed()
+        elif k=='bin':
+            if not self.i or not self.asking:return True
+            n,size=v or (None,None)
+            if n==0:
+                i=self.i;self.close();i.card(f'The {command.BIN} is empty already',seconds=2.4,symbol='Delete');return True
+            size=f'{size/2**30:.1f} GB. ' if (size or 0)>=2**30 else f'{max(1,round(size/2**20))} MB. ' if size else ''
+            self.rows=[command.row(120,'Keep everything',('keep',),'Back'),command.row(120,f"Delete {command.grouped(str(n))+(' item' if n==1 else ' items') if n else 'everything in it'} for good",('bin.empty',),'Delete',size+'This cannot be undone')]
+            self.at=0;self.since=time.monotonic();self.changed()   # The safe answer lies where the pointer may still be.
+        elif k.startswith('bin:'):
+            i=self.h.current();what=k[4:]
+            if not i or v and what!='empty':return True
+            i.card(*{'lock':('The computer did not lock','Press the Windows key and L' if WIN else 'Press Control, Command and Q'),'sleep':('The computer did not go to sleep','Its settings or another program may not allow it'),'empty':(f'The {command.BIN} is empty','') if v else (f'The {command.BIN} could not be emptied','Something in it may still be in use' if WIN else 'It may need your OK under Privacy & Security, Automation')}[what],seconds=3,symbol={'lock':'Screen','sleep':'Moon','empty':'Delete'}[what])
         elif k.startswith('appicon:'):
             if v is not None and not err:self.icons[k[8:]]=QPixmap.fromImage(v)
             if self.i:self.changed()
@@ -233,7 +253,9 @@ class CommandBox(QObject):
         if k=='Command':self.open(i)
         elif k=='cmd:close':self.close()
         elif k=='cmd:field':self.focus()
-        elif k.startswith('cmd:'):self.pick(int(k[4:]));self.focus()
+        elif k.startswith('cmd:'):
+            if not self.asking or time.monotonic()-self.since>.8:self.pick(int(k[4:]))   # The second half of a double click is no answer.
+            self.focus()
         else:return False
         return True
     def draw(self,i,p,w,ht,k):

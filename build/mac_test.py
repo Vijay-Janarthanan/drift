@@ -4,7 +4,7 @@
 import sys,os,re,json,tempfile,subprocess,time
 sys.path.insert(0,sys.argv[1] if sys.argv[1:] else 'app')
 if sys.platform!='darwin':raise SystemExit('This test needs a Mac')
-import native,cast
+import native,cast,bridge,mixer,switches
 from drift import *
 import AppKit,Quartz,objc
 from ctypes import c_void_p
@@ -154,6 +154,24 @@ if hasattr(h,'box'):   # The command box, since 1.8.
         for name,fn in (('volume_to',lambda:native.volume_to(40)),('mute',lambda:native.mute(True)),('unmute',lambda:native.mute(False))):   # What it really is afterwards. A Mac without a loudspeaker cannot say.
             try:fn();print('    ',name,sound(0))
             except Exception as ex:print('    ',name,'is not possible on this Mac:',type(ex).__name__)
+        # The quick switches, for real. A switch that macOS refuses must say what helps.
+        was=switches.read();print('     the switches say',was,'microphone',switches.mic(),flush=True)
+        for to in (not was['dark'],was['dark']):
+            try:switches.put('dark',to);wait(1500);check(f'dark mode goes {"on" if to else "off"}',switches.read()['dark'] is to)
+            except bridge.Missing as ex:print('     dark mode was refused, in words:',ex,flush=True)
+        if switches.mic():
+            switches.mute_mic(True);check('the microphone is muted',switches.mic() is False);switches.mute_mic(False);check('and on again',switches.mic() is True)
+# Where the sound comes out. A Mac without a loudspeaker may have none.
+outs=mixer.outputs();print('     outputs:',[(a['name'],a['more'],a['kind'],a['on']) for a in outs],flush=True);check('the outputs can be read',sum(a['on'] for a in outs)<=1 and len({a['id'] for a in outs})==len(outs) and all(a['name'] and a['kind'] in ('Sound','Music','Screen','Devices') for a in outs),outs)
+if os.environ.get('CI') and outs:
+    first=next((a['id'] for a in outs if a['on']),outs[0]['id'])
+    for a in [*outs,dict(id=first)]:mixer.use(a['id']);wait(300);check('the sound goes to another output, and back',next((b['id'] for b in mixer.outputs() if b['on']),'')==a['id'],mixer.outputs())
+try:print('     things in the Trash:',bridge.bin(),flush=True)
+except Exception as ex:print('     the Trash cannot be counted here:',type(ex).__name__,flush=True)
+import command;rows=command.read('time in Tokyo');check('the time elsewhere',rows and 'in Tokyo' in rows[0].title,[a.title for a in rows]);check('and units',command.read('5 miles in km')[0].title=='≈ 8.047 km')
+on=switches.read();check('the quick switches can be read',set(on)=={'wifi','bluetooth','dark'} and on['bluetooth'] is None and type(on['dark']) is bool and on['wifi'] in (True,False,None),on)
+i=h.windows[next(iter(h.windows))];i.showpanel('Volume');i.leaveAt=0;wait(900);keys=[k for _,k in i.items];check('the volume page has the slider of the Mac, and only that',mixer.read()==[] and 'level:main' in keys and sum(k.startswith('level:') for k in keys)==1,keys);Path('shots').mkdir(exist_ok=True);i.grab().save('shots/volume.png')
+i.showpanel('Tools');i.leaveAt=0;wait(900);keys=[k for _,k in i.items];check('the tools have the switches over them','switch:dark' in keys and 'switch:bluetooth' not in keys,keys);i.grab().save('shots/tools.png');i.showpanel('')
 h.cleanup()
 if front:=re.search(r'="([\w.-]+)"',front):subprocess.run(['open','-b',front[1]])
 print('FAILED' if bad else 'Drift behaves on this Mac',flush=True);os._exit(bool(bad))

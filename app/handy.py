@@ -4,8 +4,9 @@ from core import *
 import bridge,convert,math,native
 from PySide6.QtCore import QObject,QTimer,Qt,QRectF,QPointF,QUrl
 from PySide6.QtGui import QCursor,QDesktopServices,QPainter,QColor,QPen,QFontMetricsF
-from PySide6.QtWidgets import QApplication,QWidget
-extras=dict(downloads=WIN,browserKey='',hideShare='Never',readKey=False,gear=True,meetLead=5,limitCards=True,script='',promptRate=130,promptSize=22,phoneOk=False)
+from PySide6.QtWidgets import QApplication,QWidget,QFileDialog
+from front import pick
+extras=dict(downloads=WIN,browserKey='',hideShare='Never',readKey=False,gear=True,meetLead=5,limitCards=True,darkBars=[False,True],ourMics=[],script='',promptRate=130,promptSize=22,phoneOk=False)
 
 class Snip(QWidget):
     """A frozen picture of one display. Drag over the part to read."""
@@ -75,7 +76,9 @@ class Handy(QObject):
         from phone import Phone
         from meet import Meetings
         from limits import Limits
-        self.downloads=Downloads(self.h);self.phone=Phone(self.h);self.meet=Meetings(self.h);self.limits=Limits(self.h)
+        from mixer import Mixer
+        from switches import Switches
+        self.downloads=Downloads(self.h);self.phone=Phone(self.h);self.meet=Meetings(self.h);self.limits=Limits(self.h);self.mixer=Mixer(self.h);self.switches=Switches(self.h)
         self.watch=QTimer(self);self.watch.setInterval(60);self.watch.timeout.connect(lambda:27 in native.keypress() and self.unsnip())
     def listen(self):
         """The extra shortcut. It needs the running app, so it starts after the notch."""
@@ -104,6 +107,7 @@ class Handy(QObject):
             if self.awake>0 and now>self.awake:self.stay(0);self.card('Keep awake ended','The computer can sleep again',symbol='Awake')
             elif self.awake and b and not b.power_plugged and b.percent<=20:self.stay(0);self.card('Keep awake ended','The battery is getting low',symbol='Battery')
             self.guard();self.meet.tick(now)
+        self.mixer.tick();self.switches.tick()
         if (o['gear'] or self.panel('Devices')) and h.ready('gear',5 if WIN else 30):h.job('gear',bridge.gear)
         if o['ai'] and h.ready('limits',15 if self.panel('AI usage') else 60):h.job('limits',self.limits.read)
     def receive(self,k,v,err):
@@ -112,6 +116,13 @@ class Handy(QObject):
         elif k=='limits' and v is not None:self.limits.got(v)
         elif k=='meetings':self.meet.got(v,err)
         elif k=='read':self.copied(v,err)
+        elif k=='mixer':self.mixer.got([] if err else v)
+        elif k=='mix':self.mixer.sent(v,err)
+        elif k=='outs':self.mixer.heard([] if err else v)
+        elif k=='out':self.mixer.turned(v,err)
+        elif k=='switches':self.switches.got(v or {})
+        elif k=='mic':self.switches.got({} if err else dict(mic=v))
+        elif k.startswith('switch:'):self.switches.sent(k[7:],err)
         elif k=='convert':self.converted(v,err)
         else:return k=='limits'
         return True
@@ -210,10 +221,19 @@ class Handy(QObject):
         elif k=='Phone':
             i.showpanel('Phone')
             if o['phoneOk']:f.start()
+        elif k=='To phone':self.to_phone(i,h.files)
+        elif k=='phone:add':
+            paths,_=pick(QFileDialog.getOpenFileNames,'Choose files for your phone');paths and f.offer(paths)
         elif k=='phone:start':o['phoneOk']=True;h.save();f.start()
+        elif k=='phone:clear':f.files=[];h.refresh()
         elif k=='phone:stop':f.stop();i.showpanel('Home')
         elif k=='phone:link':QApplication.clipboard().setText(f.url);f.status='Link copied'
         elif k=='Devices':i.showpanel('Devices');h.next['gear']=0
+        elif k in ('Output','Volume'):i.showpanel('Volume');h.next['mixer']=h.next['outs']=h.next['volume']=0
+        elif k.startswith('switch:'):self.switches.press(k[7:])
+        elif k.startswith('quiet:'):self.mixer.quiet(k[6:])
+        elif k.startswith('out:'):self.mixer.choose(k[4:],i);h.refresh()
+        elif k.startswith('level:'):pass   # It was set while the slider moved.
         elif k=='Prompter':
             i.showpanel('Prompter');self.guard()
             if not o['script'].strip():QTimer.singleShot(250,self.write)
@@ -231,6 +251,12 @@ class Handy(QObject):
             elif c=='close':t.playing=False;i.showpanel('');self.guard()
         else:return False
         h.refresh();return True
+    def to_phone(self,i,paths):
+        """Offer files to the phone and show the code. The first time it asks before it opens the page."""
+        f=self.phone
+        if not any(Path(a).exists() for a in paths):return self.card('Nothing to send','These files are not there any more',symbol='Phone')
+        f.offer(paths);i.showpanel('Phone')
+        if self.o['phoneOk']:f.start()
     def write(self):
         text=self.h.studio.editor('Teleprompter','Paste or type what you want to say. It scrolls under your camera. Check your sharing preview before sharing private text.',self.o['script'],True)
         if text is not None:self.o['script']=text[:60000];self.prompter.at=0.;self.h.save();self.h.refresh()
@@ -244,7 +270,7 @@ class Handy(QObject):
             path=k[5:];jobs=convert.choices([path])
             def remove():
                 if path in h.files:h.files.remove(path);h.refresh()
-            h.studio.popup(Path(path).name,[('Open',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(path))),('Show in folder',lambda:reveal(path))]+[(text,lambda n=n:self.convert(n,[path])) for n,text in jobs]+[('Remove from Shelf',remove)])
+            h.studio.popup(Path(path).name,[('Open',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(path))),('Show in folder',lambda:reveal(path)),('Send to phone',lambda:self.to_phone(i,[path]))]+[(text,lambda n=n:self.convert(n,[path])) for n,text in jobs]+[('Remove from Shelf',remove)])
         else:return False
         if not i.underMouse():i.leaveAt=time.time()+.7
         return True

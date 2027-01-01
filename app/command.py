@@ -1,7 +1,7 @@
 """What somebody means by a few words in the command box. No windows here, and nothing happens here either: read() only says
 what could be done. do is what that is, or None for a line that only explains. sure: Enter may do it at once."""
 from core import *
-import re,difflib,math,tasks
+import re,difflib,math,tasks,measures,zones
 from decimal import Decimal,localcontext,DecimalException
 from types import SimpleNamespace
 MOST=6
@@ -59,7 +59,7 @@ def levels(s):
 class Wrong(Exception):pass   # It is no sum.
 class Never(Exception):pass   # It is one, without an answer. The text says why.
 PI=Decimal('3.14159265358979323846264338327950288419716939937511')
-part=re.compile(r'\s*(?:(\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d+)?(?![\d,])|\d+(?:[.,]\d+)?(?:e[+-]?\d{1,3})?(?!\d)|[.,]\d+)|(sqrt|√)|(pi|π)(?![a-z])|(\*\*|\^)|(divided by|times|plus|minus|of|percent|[-+*/()%x])(?![a-z](?<=[a-z]{2})))')
+part=re.compile(r'\s*(?:([1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d+)?(?![\d,])|\d+(?:[.,]\d+)?(?:e[+-]?\d{1,3})?(?!\d)|[.,]\d+)|(sqrt|√)|(pi|π)(?![a-z])|(\*\*|\^)|(divided by|times|plus|minus|of|percent|[-+*/()%x])(?![a-z](?<=[a-z]{2})))')
 same={'times':'*','x':'*','of':'*','plus':'+','minus':'-','divided by':'/','percent':'%'}
 class Sum:
     """A small calculator. a + 15% adds 15 percent of a, as pocket calculators do."""
@@ -69,7 +69,7 @@ class Sum:
             m=part.match(text,at)
             if not m:raise Wrong
             at=m.end()
-            if m[1]:v=m[1];self.row.append(Decimal(v.replace(',','') if re.fullmatch(r'\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?',v) else v.replace(',','.')))
+            if m[1]:v=m[1];self.row.append(Decimal(v.replace(',','') if re.fullmatch(r'[1-9]\d{0,2}(,\d{2,3})*,\d{3}(\.\d+)?',v) else v.replace(',','.')))
             else:self.row.append('sqrt' if m[2] else PI if m[3] else '^' if m[4] else same.get(m[5],m[5]))
         while self.row and self.row[-1] in ('+','-','*','/','^','sqrt'):self.row.pop()   # Somebody is still typing.
     def next(self):return self.row[self.n] if self.n<len(self.row) else None
@@ -165,12 +165,12 @@ def programs(want,apps):
 FOLDERS='Downloads','Documents','Desktop','Pictures','Music','Videos'
 PAGES={'Home':('Music','music player song now playing'),'Timer':('Timer','timer stopwatch'),'Tasks':('Tasks','tasks task to-do todo reminders'),'Notes':('Notes','notes'),'Shelf':('Shelf','shelf files'),'Clipboard':('Clipboard','clipboard copied copies'),'Tools':('Tools','tools'),
     'Year':(str(dt.date.today().year),'year habits'),'Lyrics':('Lyrics','lyrics words'),'Companion':('Companion','companion character pet'),'Weather':('Weather','weather forecast'),'Calendar':('Calendar','calendar meetings month'),'System':('System','system cpu memory processor'),'AI usage':('AI usage','ai usage tokens claude codex limits'),
-    'Alerts':('Alerts','alerts notifications'),'Battery':('Battery','battery'),'Devices':('Devices','devices headphones bluetooth'),'Phone':('Phone','phone'),'Prompter':('Teleprompter','teleprompter prompter')}
+    'Alerts':('Alerts','alerts notifications'),'Battery':('Battery','battery'),'Volume':('Volume','volume sound mixer apps speakers output'),'Devices':('Devices','devices headphones bluetooth'),'Phone':('Phone','phone'),'Prompter':('Teleprompter','teleprompter prompter')}
 def pages(want,shown):
     out=[]
     for k,(name,more) in PAGES.items():
         s=(110 if shown else 95) if want==name.casefold() else 94 if want in more.split() else 72 if len(want)>2 and any(w.startswith(want) for w in (name.casefold(),*more.split())) else 0
-        if s:out.append(row(s,'Show '+name,('page',k),{'Companion':'Paw'}.get(k,k),'In the notch'))
+        if s:out.append(row(s,'Show '+name,('page',k),{'Companion':'Paw','Volume':'Sound'}.get(k,k),'In the notch'))
     return out
 files={*'exe msi bat cmd ps1 lnk txt pdf doc docx xls xlsx ppt pptx csv png jpg jpeg gif webp mp3 mp4 mov zip rar py js json html htm md log ini'.split()}
 known={*'com org net edu gov io dev app ai co in uk de fr es it nl eu us ca au jp br info tv me'.split()}   # Endings that mean an address, also without "open".
@@ -226,9 +226,31 @@ def awake(s):
     if m:=re.fullmatch(r'(?:keep|stay)(?: it| me| the computer)? awake(?: for)?(?: (.+))?',s):
         secs=length(m[1],60) if m[1] else -1
         if secs and secs<=86400:return row(120,'Keep the computer awake'+(f' for {span(secs)}' if secs>0 else ''),('awake',math.ceil(secs/60) if secs>0 else -1),'Awake','' if secs>0 else 'Until you switch it off')
+def switch(s,now):
+    """Wi-Fi, Bluetooth, dark mode and the microphone. now: how they stand, as far as that is known."""
+    def one(k,on,score=120):return row(score,dict(wifi='Turn Wi-Fi ',bluetooth='Turn Bluetooth ',dark='Turn dark mode ')[k]+('on' if on else 'off') if k!='mic' else 'Turn the microphone on' if on else 'Mute the microphone',('switch',k,on),dict(wifi='Wifi',bluetooth='Bluetooth',dark='Dark',mic='Mic' if on else 'Mic off')[k])
+    if m:=re.fullmatch(r'(un)?mute (?:the |my )?(?:mic|microphone)',s):return [one('mic',bool(m[1]))]
+    if m:=re.fullmatch(r'(?:turn on |switch to )?(?:the )?(light|dark) (?:mode|theme)(?: on)?',s):return [one('dark',m[1]=='dark')]
+    m=re.fullmatch(r'(?:(?:turn|switch) )?(?:(on|off) )?(?:the |my )?(?:(wi-?fi|wlan)|(bluetooth)|(dark (?:mode|theme))|(mic|microphone))(?: (on|off))?',s)
+    if not m or m[1] and m[6]:return []
+    k='wifi' if m[2] else 'bluetooth' if m[3] else 'dark' if m[4] else 'mic';how=m[1] or m[6]
+    # The word alone may only ask for the page about it, so that comes first.
+    return [one(k,how=='on')] if how else [one(k,on,90) for on in (False,True) if now.get(k) is not on]
+BIN='Recycle Bin' if WIN else 'Trash'
+def errand(s):
+    """Lock, sleep, and the bin. Emptying it asks again."""
+    it=r'(?:(?:the |my |this )?(?:computer|pc|laptop|mac|machine|windows))'
+    if re.fullmatch(rf'lock(?: (?:it|(?:the |my )?screen|{it}))?(?: now)?',s):return row(120,'Lock the computer',('lock',),'Screen')
+    if re.fullmatch(rf'(?:go to )?sleep(?: now)?|put (?:it|{it}) to sleep|sleep {it}|{it} sleep',s):return row(120,'Put the computer to sleep',('sleep',),'Moon','What is open stays open')
+    if re.fullmatch(r'(?:empty|clear|clean)(?: out)?(?: the| my)? (?:(?:recycle |recycling |rubbish )?bin|trash(?: can)?)',s):return row(120,f'Empty the {BIN}',('bin',),'Delete','Asks before anything is deleted')
 verbs=re.compile(r'(open|launch|start|run|go to|switch to|show)(?: up| me)?(?: the| my)? (.+)',re.I)
-def read(text,apps=(),now=None,o=None,playing=None,timer=None):
-    """What could be meant, the likeliest first. apps: (name, id) of the programs. playing: whether a song plays, None without a player. timer: ('running' or 'paused', seconds left)."""
+def amounts(raw):
+    """Units. An amount alone only hints at the question, so a program of that name comes first: 4K Video Downloader."""
+    try:found,asked=measures.units(raw)
+    except measures.Cannot as ex:return [row(120,str(ex),None,'Sum')]
+    return [row((120 if asked else 89)-n/10,f"{'=' if good else '≈'} {grouped(t)} {name}",('copy',f'{t} {name}'),'Sum','Copy the result') for n,(t,name,good) in enumerate(found)]
+def read(text,apps=(),now=None,o=None,playing=None,timer=None,on=None,home=None):
+    """What could be meant, the likeliest first. apps: (name, id) of the programs. playing: whether a song plays, None without a player. timer: ('running' or 'paused', seconds left). on: how the quick switches stand. home: the time zone of this computer, None asks for it."""
     now=now or dt.datetime.now();o=o or defaults;raw=' '.join(''.join(c if c.isprintable() else ' ' for c in text).split())[:300]
     if not raw:return []
     s=raw.casefold().rstrip('.!?') or raw;out=[]
@@ -237,15 +259,16 @@ def read(text,apps=(),now=None,o=None,playing=None,timer=None):
     except Never as ex:out.append(row(120,str(ex),None,'Sum'))
     m=verbs.fullmatch(s);verb,want=(m[1],m[2]) if m else ('',s)
     if want!=s and want.rstrip()!=raw[-len(want):].casefold():want=want.strip()
-    out+=[timers(s,o,now,timer),*levels(s),player(s,playing),awake(s),address(verbs.fullmatch(raw)[2] if verbs.fullmatch(raw) else raw,bool(verb)),lists(raw,o,now)]
+    amount=amounts(raw);out+=[*amount,*zones.rows(s,now,o,home),None if amount else timers(s,o,now,timer),*switch(s,on or {}),*levels(s),player(s,playing),awake(s),errand(s),address(verbs.fullmatch(raw)[2] if verbs.fullmatch(raw) else raw,bool(verb)),lists(raw,o,now)]
     if s in ('copy text','copy text from the screen','read the screen'):out.append(row(120,'Copy text from the screen',('snip',),'Scan text'))
     if want in ('planner','the planner','day'):out.append(row(111,'Open the planner',('planner',),'Year'))
     if verb!='show':out+=programs(want,apps)[:4 if verb else 3]
     if verb!='launch':out+=pages(want,verb in ('','show'))
     out+=[row(94,f'Open {f}',('folder',f),'Folder','Your folder') for f in FOLDERS if want in (f.casefold(),f.casefold()+' folder')]+settings(s,want)
     seen=set();rows=[a for a in sorted((a for a in out if a),key=lambda a:-a.score) if not (a.do and a.do in seen or seen.add(a.do))][:MOST]
-    return rows or ([task(raw,o,now,1,False)] if len(raw)>2 else [])
+    if all(a.icon=='Clock' and not a.do for a in rows) and len(raw)>2:rows+=[task(raw,o,now,1,False)]   # Nothing fits, or only a place nobody knows.
+    return rows
 def examples(apps):
     """What to try: the words, their icon and what they do."""
     names={a:id for a,id in apps};app=next((a for a in ('Spotify','Google Chrome','Microsoft Edge','Safari','Calculator') if a in names),next(iter(names),''))
-    return ([('open '+app.lower(),('app',names[app]),'Opens an app')] if app else [])+[('timer 10 minutes','Timer','Sets a timer'),('volume 40','Sound','Changes the sound'),('15% of 240','Sum','Does a sum'),('remind me to call Mum tomorrow at 5','Tasks','Adds a task')]
+    return ([('open '+app.lower(),('app',names[app]),'Opens an app')] if app else [])+[('timer 10 minutes','Timer','Sets a timer'),('volume 40','Sound','Changes the sound'),('15% of 240','Sum','Does a sum'),('30 C in F','Sum','Changes units'),('time in London','Clock','The time elsewhere'),('remind me to call Mum tomorrow at 5','Tasks','Adds a task')]

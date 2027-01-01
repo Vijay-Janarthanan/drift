@@ -12,7 +12,7 @@ def arrows():
     if WIN:a=[(by,native.u.GetAsyncKeyState(k)) for by,k in ((-1,0x25),(1,0x27))];return [by for by,n in a if n&0x8000],[by for by,n in a if n&1]
     return [by for by,k in ((-1,123),(1,124)) if native.Q.CGEventSourceKeyState(0,k)],[]
 tabs=['Home','Year','Timer','Tasks','Notes','Shelf','Clipboard','Tools']
-details=['Media','Lyrics','Companion','Weather','Inbox','Calendar','System','AI usage','Alerts','Battery','Devices','Phone']
+details=['Media','Lyrics','Companion','Weather','Inbox','Calendar','System','AI usage','Alerts','Battery','Volume','Devices','Phone']
 headed=set(tabs+details)
 sizes={k:(500,244) for k in headed}
 sizes.update({k:(500,276) for k in ('Notes','Tasks','Shelf','Clipboard','Inbox')})
@@ -21,7 +21,7 @@ sizes['Year']=(500,284);sizes['AI usage']=(500,206);sizes['Alerts']=(500,196);si
 sizes.update(Prompter=(540,206),Video=(396,302),Live=(164,36),Idle=(196,36),Playing=(300,36),Focus=(206,36),Sound=(300,48),Light=(300,48),
     Card=(392,68),Drop=(330,84),Tuck=(54,36))
 BEACON=404
-tips={'Command':'Open apps, set timers, do sums','Home':'Music','Source':'Choose the player','Output':'Sound output','Water':'Log a glass of water','Companion':'Your companion','Pet':'Give it a pat','Feed':'Give it a treat','Play':'Play with it','Play video':'Play or pause','play':'Play or pause','previous':'Previous song','next':'Next song',
+tips={'Command':'Open apps, set timers, do sums','Home':'Music','Source':'Choose the player','To phone':'Get these files on your phone','Output':'Volume of each app','Volume':'Volume of each app','Water':'Log a glass of water','Companion':'Your companion','Pet':'Give it a pat','Feed':'Give it a treat','Play':'Play with it','Play video':'Play or pause','play':'Play or pause','previous':'Previous song','next':'Next song',
     'Favorite':'Save this song','Live video':'Video in the notch','Lyrics':'Lyrics','Lyrics notch':'The line being sung, always in sight','Weather':'Weather','Calendar':'Calendar','Shelf':'Shelf for files','Clipboard':'Clipboard history',
     'Tools':'More tools','Notes':'Notes','Tasks':'Tasks','Timer':'Timer','Settings':'Settings','New':'Add one','Search':'Search','Focus task':'Choose what to focus on','\u2212':'Less time','-':'Less time','+':'More time','Start':'Start or pause',
     'Earlier':'The month before','Later month':'The month after','City':'Choose a city','Later':'More','Find cover':'Look for the cover picture'}
@@ -157,7 +157,7 @@ class Island(Overlay):
     def wide(self,v):
         """Compact activities hug their text. Lists are as tall as their rows."""
         o=self.o;h=self.h
-        if panels.size(h,v):return panels.size(h,v)
+        if size:=panels.size(h,v,self):return size
         if v in ('Home','Media','Lyrics') and o['media'] and len(h.track.get('players') or [])>1:return sizes[v][0],sizes[v][1]+40
         if v=='Idle':
             side=max(self.slot(o['left'])[0],self.slot(o['right'])[0])
@@ -399,7 +399,9 @@ class Island(Overlay):
     def showpanel(self,k):
         if k!=self.panel and not self.h.pops.out(k):self.h.studio.search.pop(k,None)
         if k:native.lift(self)   # A widget may lie over it.
-        if k!=self.panel:self.aiTool=''
+        if k!=self.panel:
+            self.aiTool=''
+            if 'Volume' in (k,self.panel):self.h.handy.mixer.choosing.discard(self)
         if k=='Weather' and self.o['city'] and not self.h.studio.weather:self.h.studio.fetch_weather()
         if k=='Lyrics' and k!=self.panel:self.h.studio.lyric_next=0.   # Somebody wants to see them, so what could not be loaded is asked for at once.
         place=k or self.panel
@@ -558,6 +560,7 @@ class Island(Overlay):
             return
         self.pressed=self.hit(e)
         if self.pressed=="Scrub":self.scrub=self.along(self.point(e).x())
+        if self.pressed.startswith('level:'):self.h.handy.mixer.slide(self.pressed[6:],panels.along(self.point(e).x()))
         if self.pressed=='Crop':
             self.crop_start=self.point(e)
             self.selection=None
@@ -578,6 +581,7 @@ class Island(Overlay):
         if self.view=='Year' and not self.pressed:self.over(e)
         if self.pressed=='Scrub':
             self.scrub=self.along(self.point(e).x());self.update();return
+        if self.pressed.startswith('level:'):self.h.handy.mixer.slide(self.pressed[6:],panels.along(self.point(e).x()));self.update();return
         if not self.pressed or (e.globalPosition().toPoint()-self.down).manhattanLength()<6:return
         if self.pressed=='Crop':
             self.selection=QRectF(self.crop_start,self.point(e)).normalized().intersected(self.video_rect)
@@ -649,7 +653,10 @@ class Island(Overlay):
         if head=='pin':return 'Stop opening here' if self.o['pinned']==rest else 'Always open here'
         if head=='player':
             who=next((a for a in self.h.track.get('players') or [] if a['id']==rest),None);return f"Play {who['app']}" if who else 'Play this one'
-        if head in ('prompt','phone'):return {'slower':'Slower','faster':'Faster','restart':'From the start','edit':'Edit the text','play':'Play or pause','link':'Copy the address'}.get(rest,rest.capitalize())
+        if head in ('prompt','phone'):return {'slower':'Slower','faster':'Faster','restart':'From the start','edit':'Edit the text','play':'Play or pause','link':'Copy the address','add':'Choose files for the phone','clear':'Take the files back','stop':'Close the page and take the files back'}.get(rest,rest.capitalize())
+        if head=='quiet':return 'Sound on again' if (self.h.handy.mixer.row(rest) or {}).get('muted') else 'Mute'
+        if head=='level':return 'Drag or scroll to change the volume'
+        if head=='out':return {'choose':'Choose where the sound comes out','back':'Back to the volume'}.get(rest,'Play the sound here')
         if head=='cmd':return 'Close' if rest=='close' else ''
         if head=='Line':return 'Jump to this line'
         if head=='file':return 'Right-click to convert or open'
@@ -689,6 +696,10 @@ class Island(Overlay):
         if fresh:self.roll=(0,0);self.turned=False
         self.roll=(0,self.roll[1]+n)
         if not self.turned and abs(self.roll[1])>=60:self.turned=True;self.ask('turn',-1 if self.roll[1]>0 else 1)
+    def louder(self,e,sign):
+        """The wheel on the page Volume: the app under the pointer, or the whole computer."""
+        if self in self.h.handy.mixer.choosing:return   # Here is a list and no slider.
+        k=self.hit(e);self.h.handy.mixer.step(k.partition(':')[2] if k.startswith(('level:','quiet:')) else 'main',4*sign);self.update()
     def wheelEvent(self,e):
         if self.panel=='Command':return
         if self.view=='Year' and self.point(e).y()>=46 and not e.modifiers()&Qt.ShiftModifier:self.leaf(e);return
@@ -700,6 +711,8 @@ class Island(Overlay):
         sign=1 if d.y()>0 else -1
         if self.panel in headed and self.point(e).y()<46:
             self.cycle(-sign)
+        elif self.panel=='Volume':
+            self.louder(e,sign)
         elif self.panel=='Prompter':self.h.handy.prompter.scroll(-d.y()/2.4);self.repaint_area()
         elif self.panel in ('Shelf','Clipboard','Tasks','Notes','Inbox'):
             self.page=max(0,min(self.pages-1,self.page-sign))
@@ -720,6 +733,8 @@ class Island(Overlay):
         self.hud='';self.refresh()
     def dropEvent(self,e):
         old=len(self.h.files)
+        if self.panel=='Phone':
+            e.setDropAction(Qt.CopyAction);e.accept();self.hud='';self.h.handy.phone.offer([u.toLocalFile() for u in e.mimeData().urls() if u.toLocalFile()]);self.refresh();return
         for u in e.mimeData().urls():
             path=u.toLocalFile()
             if path and path not in self.h.files:self.h.files.append(path)
@@ -1321,7 +1336,7 @@ class Island(Overlay):
             return
         if v=='Drop':
             p.setPen(QPen(col(acc,.65),1.5,Qt.DashLine));p.setBrush(col(acc,.07));p.drawRoundedRect(QRectF(12,12,w-24,ht-24),18,18)
-            badge(27,23,38,'Shelf');txt(79,22,230,21,'Drop to add to Shelf',14,fg,True);txt(79,43,230,18,'Files stay where they are',12,mut);return
+            give=self.panel=='Phone';badge(27,23,38,'Phone' if give else 'Shelf');txt(79,22,230,21,'Drop to send to your phone' if give else 'Drop to add to Shelf',14,fg,True);txt(79,43,230,18,'Files stay where they are',12,mut);return
         if v=='Card':
             c={'Water':'#68bffe','Mic':'#ff9f43','Camera':'#4cd471','Alerts':'#ffc46b'}.get(self.symbol,acc)
             if self.symbol in ('Battery','Charge') and bat:
@@ -1433,7 +1448,7 @@ class Island(Overlay):
             if data:txt(24,53,140,28,f"{len(data)} {one}{'s' if len(data)!=1 else ''}",14,mut)
             if files or clip or mail:
                 if data:btn('Clear shelf' if files else 'Clear history' if clip else 'Clear notices',410,53,66,28,'Clear')
-                if files and data:btn('Convert',172,53,72,28);btn('Copy paths',250,53,94,28);btn('Zip',350,53,54,28)
+                if files and data:btn('To phone',90,53,76,28);btn('Convert',172,53,72,28);btn('Copy paths',250,53,94,28);btn('Zip',350,53,54,28)
             else:btn('New',380,53,96,28,'New note',True)
             seek=s.search.get(v,'')
             if (clip or v=='Notes') and (data or seek):
@@ -1604,7 +1619,7 @@ def blocks(v,w,h):
     if v in ('Tasks','Notes','Clipboard','Shelf','Inbox','Alerts'):
         if h==232:return [R(0,44,w,44),R(0,88,w,60),R(0,148,w,h-148)]
         rows=max(0,math.ceil((h-88-14)/37));return [R(0,44,w,44)]+[R(0,88+37*j,w,37 if j<rows-1 else max(1,h-88-37*j)) for j in range(max(1,rows))]
-    if v=='Tools':return [R(0,44,w,52)]+[R((0,134,250,366)[c],96+49*r,(134,116,116,w-366)[c],49 if r<3 else h-243) for r in range(4) for c in range(4)]
+    if v=='Tools':return (lambda d:[R(0,44,w,52+d)]+[R((0,134,250,366)[c],96+d+49*r,(134,116,116,w-366)[c],49 if r<3 else h-243-d) for r in range(4) for c in range(4)])(h-308)
     if v=='Timer':return [R(0,44,158,154),R(158,44,166,154),R(324,44,w-324,154),R(0,198,w,h-198)]
     if v=='Weather':return [R(0,44,w,64),R(0,108,w,h-146),R(0,h-38,w,38)]
     if v=='Calendar':return [R(0,44,292,42),R(0,86,292,h-86),R(292,44,w-292,h-44)]

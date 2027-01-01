@@ -380,7 +380,7 @@ class Studio:
             if item in f:f.remove(item)
             else:f.insert(0,item)
         elif k=='Scrub':self.media('seek',self.song()['duration']*i.along(x))
-        elif k=='Output':
+        elif k=='Sound settings':
             QDesktopServices.openUrl(QUrl('ms-settings:sound' if WIN else 'x-apple.systempreferences:com.apple.preference.sound'))
         elif k=='Devices':
             QDesktopServices.openUrl(QUrl('ms-settings:bluetooth' if WIN else 'x-apple.systempreferences:com.apple.Bluetooth'))

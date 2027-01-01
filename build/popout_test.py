@@ -124,4 +124,15 @@ try:
     ok=[r[0] for r in h.o['tasks']]==['only text','a'] and [r[0] for r in h.o['notes']]==['a'];why=(h.o['tasks'],h.o['notes']);h.pref.close();close(h)
 except Exception as ex:ok,why=False,repr(ex)
 check('damaged rows are repaired, and what can be read stays',ok,why)
-print(f'{len(bad)} failed' if bad else 'Widgets live in their own notch',flush=True);os._exit(bool(bad))
+try:
+    import popout,symbols,mixer
+    check('every widget has a picture in its header',all(popout.pictures.get(k,k) in symbols.paths for k in popout.kinds),[k for k in popout.kinds if popout.pictures.get(k,k) not in symbols.paths])
+    h=hub(popouts=['Phone','Volume']);QTest.qWait(200);a=h.pops.on['Phone'];f=Path(room.name)/'for the phone.txt';f.write_text('x');m=QMimeData();m.setUrls([QUrl.fromLocalFile(str(f))])
+    q=QPoint(250,150);app.sendEvent(a,QDragEnterEvent(q,Qt.CopyAction,m,Qt.LeftButton,Qt.NoModifier));app.sendEvent(a,QDropEvent(QPointF(q),Qt.CopyAction,m,Qt.LeftButton,Qt.NoModifier));check('files can be dropped on the phone page in its own notch',a.acceptDrops() and [b['name'] for b in h.handy.phone.files]==['for the phone.txt'] and not h.files,(a.acceptDrops(),h.handy.phone.files))
+    b=h.pops.on['Volume'];h.vol=50;h.handy.mixer.rows=[dict(id='a',name='An app',path='',level=40,muted=False,live=True)];b.refresh();QTest.qWait(500);b.repaint();r=next(r for r,k in b.items if k=='level:a');g=b.island();spot_=QPoint(round(g.x()+r.center().x()*b.zoom),round(g.y()+r.center().y()*b.zoom))
+    app.sendEvent(b,QWheelEvent(QPointF(b.mapFromGlobal(spot_)),QPointF(spot_),QPoint(),QPoint(0,120),Qt.NoButton,Qt.NoModifier,Qt.NoScrollPhase,False));check('the wheel changes one app there too',h.handy.mixer.row('a')['level']>40 and h.vol==50,(h.handy.mixer.rows,h.vol))
+    s=h.handy.mixer;chosen=[];mixer.use=chosen.append;mixer.outputs=lambda:[dict(id='x',name='Speakers',more='',kind='Sound',on=not chosen),dict(id='y',name='Headphones',more='',kind='Music',on=bool(chosen))];s.heard(mixer.outputs());b.refresh();QTest.qWait(300);b.repaint();keys=[k for _,k in b.items]
+    check('the output can be chosen there too','out:choose' in keys,keys);b.activate('out:choose');QTest.qWait(600);b.repaint();check('the list fits that notch',{'out:x','out:y','out:back'}<={k for _,k in b.items} and max(r.bottom() for r,_ in b.items)<=b.goal[1],(b.goal,[k for _,k in b.items]))
+    i=next(iter(h.windows.values()));i.showpanel('Notes');i.showpanel('');check('the main notch leaves that list alone',bool(s.choosing));i.showpanel('Volume');QTest.qWait(200);i.repaint();check('and has its own','out:back' not in [k for _,k in i.items] and i.wide('Volume')!=b.goal,[k for _,k in i.items]);i.showpanel('');check('closing it changes nothing there',bool(s.choosing));h.job=lambda k,fn:k=='out' and h.receive(k,fn(),None);b.activate('out:y');QTest.qWait(60);check('and a press chooses',chosen==['y'] and s.out['id']=='y' and not s.choosing,(chosen,s.outs));close(h)
+except Exception as ex:check('the phone and the volume in a notch of their own',False,repr(ex))
+print(f'{len(bad)} failed' if bad else 'Widgets live in their own notch');vanish(bool(bad))

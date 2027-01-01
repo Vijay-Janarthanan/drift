@@ -22,6 +22,15 @@ class Keys:
 native.Hotkey=None
 from drift import *
 import island,command_box,panels,bridge
+bin_=[12,356_000_000];stuck=set()   # The real bin, the lock and the sleep are never touched.
+def errand(name):
+    def do():
+        did.append((name,))
+        if name in stuck:raise OSError('Windows said no')
+        if name=='empty':bin_[:]=0,0
+        return tuple(bin_) if name=='bin' else True
+    return do
+for a in ('lock','sleep','bin','empty'):setattr(bridge,a,errand(a))
 command_box.real=lambda:True
 from PySide6.QtCore import QEvent,QPointF,QPoint
 from PySide6.QtGui import QMouseEvent,QWheelEvent,QImage
@@ -53,7 +62,7 @@ ask();check('it opens in the notch',i.panel=='Command' and i.view=='Command',(i.
 z=i.zoom;g=i.island();f=field().geometry();check('the text field lies in the first row',g.contains(f) and f.top()-g.top()<30*z and f.width()>300*z,(g,f));check('the notch itself never takes it',bool(i.windowFlags()&Qt.WindowDoesNotAcceptFocus))
 check('the widget used last stays the same',o['last']=='Tasks',o['last'])
 # What to try.
-k=keysof(i);n=sum(a.startswith('cmd:') and a[4:].isdigit() for a in k);check('an empty box shows what to try',n==5,k);i.activate('cmd:1');QTest.qWait(30);check('a click fills it in, and does nothing yet',edit().text()=='timer 10 minutes' and i.panel=='Command' and not h.timer.total,edit().text());check('and the keyboard stays there',edit().hasFocus())
+k=keysof(i);n=sum(a.startswith('cmd:') and a[4:].isdigit() for a in k);check('an empty box shows what to try',n==7,k);i.activate('cmd:1');QTest.qWait(30);check('a click fills it in, and does nothing yet',edit().text()=='timer 10 minutes' and i.panel=='Command' and not h.timer.total,edit().text());check('and the keyboard stays there',edit().hasFocus())
 enter();check('enter starts the timer',h.timer.total==600 and h.timer.until and h.timer.label=='Timer',(h.timer.total,h.timer.label));check('and the box is gone',not i.panel and not field().isVisible() and box.i is None,i.panel);check('the keyboard goes back to the program before',('give_back',77) in did,did);check('and it says so',i.hud=='Card' and 'Timer' in i.text,(i.hud,i.text));i.hud=''
 ask('stop timer');enter();check('and stops it',not h.timer.total)
 # Typing by hand.
@@ -64,6 +73,21 @@ ask('15% of 240');check('a sum shows its answer while typing',box.rows[0].title=
 ask('remind me to call Mum tomorrow at 5');enter();check('a task is added',len(o['tasks'])==1 and o['tasks'][0][0]=='Call Mum' and o['tasks'][0][1]>time.time(),o['tasks']);i.hud='';ask('note the blue door');enter();check('a note is added',o['notes'] and o['notes'][0][0]=='the blue door',o['notes']);i.hud=''
 ask('weather');enter();check('a widget opens',i.panel=='Weather',i.panel);check('without the box',not field().isVisible());i.showpanel('');ask('youtube.com');edit().clear();QTest.keyClicks(edit(),'open youtube.com');enter();check('an address opens in the browser',('url','https://youtube.com') in did,did)
 ask('keep awake for 2 hours');bridge.awake=lambda on:True;enter();check('keep awake',h.handy.awake>time.time()+7000,h.handy.awake);h.handy.stay(0);i.hud=''
+# Units and the time elsewhere.
+ask('5 miles in km');check('units show their answer while typing',box.rows[0].title=='≈ 8.047 km',box.rows);enter();check('and enter copies it',('copy','8.047 km') in did,did);i.hud='';ask('time in tokyo');check('so does the time elsewhere','in Tokyo' in box.rows[0].title and 'you' in box.rows[0].note,box.rows);i.repaint();box.close()
+# Lock, sleep, and the bin.
+for text,do in (('lock','lock'),('sleep','sleep')):
+    ask(text);check(f'{text}: nothing happens while typing',not any(a[0] in ('lock','sleep') for a in did),did);enter();check('enter does it, and the box is gone',(do,) in did and not i.panel,(did,i.panel));check('without a word',not i.hud,i.text)
+    stuck.add(do);ask(text);enter();check('one that fails is told in plain words',i.hud=='Card' and 'computer' in (i.text+i.sub).lower() and 'Windows said no' not in i.text+i.sub,(i.hud,i.text,i.sub));stuck.clear();i.hud=''
+ask('empty the bin');enter();rows=[a.title for a in box.rows];check('the bin asks first, and says how much would go',i.panel=='Command' and ('empty',) not in did and '12 items' in rows[1] and 'for good' in rows[1] and '340 MB' in box.rows[1].note,(rows,did));check('the safe answer lies where the pointer may still be',rows[0]=='Keep everything',rows);check('keeping it all is what enter does','Keep' in box.rows[box.at].title,(box.at,rows));i.repaint()
+enter();check('so a second enter deletes nothing',('empty',) not in did and bin_[0]==12 and not i.panel,did)
+ask('empty the bin');enter();box.receive('apps',list(APPS),None);check('the question stays when the list of apps comes',len(box.rows)==2 and 'Keep' in box.rows[box.at].title,box.rows);QTest.keyClick(edit(),Qt.Key_Down);enter();check('choosing it does it',('empty',) in did and bin_[0]==0 and not i.panel,did);check('and it is told',i.hud=='Card' and 'empty' in i.text.lower(),(i.hud,i.text));i.hud=''
+ask('empty the bin');enter();check('an empty one is told at once',not i.panel and 'already' in i.text+i.sub and ('empty',) not in did,(i.text,i.sub));i.hud=''
+bin_[:]=1,2_000;ask('empty the bin');enter();check('one is one','1 item ' in box.rows[1].title,box.rows[1].title);QTest.keyClicks(edit(),'s');QTest.qWait(30);check('typing on ends the question',not any('for good' in a.title for a in box.rows),box.rows);box.close()
+ask('empty the bin');enter();stuck.add('empty');QTest.keyClick(edit(),Qt.Key_Down);enter();check('a bin that cannot be emptied is told',i.hud=='Card' and 'not' in i.text and bin_[0]==1,(i.hud,i.text));stuck.clear();i.hud=''
+ask('empty the bin');quick=h.job;late=[];h.job=lambda k,fn:late.append((k,fn));enter();check('while it looks it says so',box.rows and not box.rows[0].do,box.rows);box.close();h.job=quick;[quick(*a) for a in late if a[0].startswith('bin')];check('an answer after the box is closed changes nothing',not i.panel and not i.hud and ('empty',) not in did,(i.panel,i.hud))
+ask('empty the bin');stuck.add('bin');enter();check('a bin nobody can count can still be emptied','for good' in box.rows[1].title and 'Keep' in box.rows[box.at].title,box.rows);stuck.clear();box.close()
+bin_[:]=12,356_000_000;ask('empty the bin');i.repaint();i.activate('cmd:0');i.repaint();[i.activate(f'cmd:{j}') for j in (0,1,0,1)];check('a double click answers nothing',('empty',) not in did and len(box.rows)==2 and i.panel=='Command',(did,box.rows));QTest.qWait(1100);i.activate('cmd:1');QTest.qWait(40);check('a click after a moment does',('empty',) in did,did);i.hud=''
 # Nothing fits.
 ask('qwertyuiop');check('what is not understood can become a task',[a.do[0] for a in box.rows]==['task'] and box.at==-1,(box.rows,box.at));enter();check('but not by enter alone',len(o['tasks'])==1 and i.panel=='Command',(o['tasks'],i.panel));QTest.keyClick(edit(),Qt.Key_Down);enter();check('only when it was chosen',len(o['tasks'])==2 and not i.panel,o['tasks']);i.hud=''
 ask('1/0');enter();check('a line that only explains does nothing',i.panel=='Command' and not did[1:],did);QTest.keyClick(edit(),Qt.Key_Escape);QTest.qWait(30);check('escape closes it',not i.panel and not field().isVisible())
@@ -131,4 +155,4 @@ wait=[];h=hub();i=h.windows['MAIN'];box=h.box;o=h.o;quick=h.job;h.job=lambda k,f
 wait.clear();box.apps=None;box.asked=0.;APPS.append(('Task Manager','taskmgr'));ask('task manager');enter();check('a program is not mistaken for a task before the list is there',i.panel=='Command' and not o['tasks'],o['tasks']);[quick(*a) for a in wait];check('and opens when it is',('launch','taskmgr') in did and not o['tasks'],(did,o['tasks']));wait.clear();box.apps=None;box.asked=0.
 ask('calculator');box.close();n=len(did);[quick(*a) for a in wait];check('not when the box was closed meanwhile',('launch','calc') not in did,did)
 o['motion']=False;h.refresh();ask('calc',60);check('without animations as well',box.rows[0].do==('open','calc') and field().isVisible() and i.island().contains(field().geometry()));box.close();close(h)
-print(f'{len(bad)} failed' if bad else 'The command box works');sys.stdout.flush();os._exit(bool(bad))
+print(f'{len(bad)} failed' if bad else 'The command box works');vanish(bool(bad))

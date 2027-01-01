@@ -5,12 +5,13 @@ from island import headed,details
 apart=('Tools','Companion','Media')   # An overview, a companion that lives on the screen, and another name for Home.
 kinds=[k for k in dict.fromkeys(tabs+details) if k not in apart]
 music=('Home','Lyrics')
+pictures={'Inbox':'Mail','Volume':'Sound'}   # Where the picture has another name.
 lists=('Shelf','Clipboard','Tasks','Notes','Inbox')
 class Popout(Island):
     def __init__(self,pops,kind,screen):
         self.pops=pops;self.kind=kind;self.fly=Spring(1.,.003);self.start=None;self.due=0.
         super().__init__(pops.h,screen);self.deco.dress(None)
-        self.setAcceptDrops(kind=='Shelf');self.setWindowTitle('Drift • '+tabname(kind))
+        self.setAcceptDrops(kind in ('Shelf','Phone'));self.setWindowTitle('Drift • '+tabname(kind))
     # ---- it shows one widget and never opens, folds or carries messages
     def refresh(self):self.panel=self.kind;self.hud='';super().refresh()
     def beacon(self,live=True):pass
@@ -75,10 +76,11 @@ class Popout(Island):
         if len(self.pops.on)>1:q.addAction('Close all widgets',self.pops.clear)
         q.addSeparator();q.addAction('Settings…',self.h.settings);q.exec(at)
     def wheelEvent(self,e):
-        """It turns the pages of a list. Volume and songs belong to the main notch."""
+        """It turns the pages of a list and moves the sliders of Volume. Anything else belongs to the main notch."""
         d=e.angleDelta()
         if self.kind=='Year':self.leaf(e);e.accept();return
         if not e.pixelDelta().isNull() or e.phase()!=Qt.NoScrollPhase:d=self.swipe(e)
+        if self.panel=='Volume' and d.y():self.louder(e,1 if d.y()>0 else -1)
         if self.panel in lists and d.y():self.page=max(0,min(self.pages-1,self.page-(1 if d.y()>0 else -1)));self.update()
         e.accept()
     def dragEnterEvent(self,e):
@@ -90,7 +92,7 @@ class Popout(Island):
     def draw(self,p,v,goal,part):
         if part!='head':return super().draw(p,v,goal,part)
         fg,mut=themes[self.look][1:3];x=goal[0]-31;k='pop:close';k_=self.heat.get(k,1. if self.hot==k and not self.o['motion'] else 0.)
-        icon(p,33,26,'Mail' if self.kind=='Inbox' else self.kind,col(self.accent()),18);label(p,52,9,300,34,self.title(),14,col(fg),True)
+        icon(p,33,26,pictures.get(self.kind,self.kind),col(self.accent()),18);label(p,52,9,300,34,self.title(),14,col(fg),True)
         self.items.append((QRectF(x-17,9,34,34),k));rect(p,x-13,13,26,26,13,col(fg,.12*k_));icon(p,x,26,'Close',col(mix(mut,fg,k_)),14)
 class Pops:
     """Keeps the widgets on the screen in step with what is saved, the displays and full screen."""

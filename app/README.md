@@ -132,9 +132,13 @@ Press the magnifying glass at the top of the open notch, the line at the top of 
 | `open downloads`, `youtube.com` | Opens a folder of yours, or an address in your browser |
 | `timer 10 minutes`, `focus 50`, `break` | Starts the timer. `pause timer` and `stop timer` work too |
 | `volume 40`, `volume up 20`, `mute`, `brightness 60` | Changes the sound or the light |
+| `wifi off`, `dark mode`, `mute mic` | The quick switches |
 | `15% of 240`, `(3+4)*5`, `sqrt 81` | Shows the answer at once. Enter copies it |
+| `5 miles in km`, `30 C in F`, `180 cm in feet`, `2 cups in ml` | Turns one unit into another. ≈ means the answer is rounded |
+| `time in London`, `time in India`, `tokyo time` | The time there, the day, and how far it is from yours |
 | `remind me to call Mum tomorrow at 5`, `note the blue door` | Adds a task or a note |
 | `next song`, `pause`, `keep awake for 2 hours` | Music, and keeping the computer awake |
+| `lock`, `sleep`, `empty the bin` | Locks the computer, puts it to sleep, or empties the Recycle Bin. The bin asks first |
 | `weather`, `clipboard`, `settings size` | Opens a widget, or finds a setting |
 
 When nothing fits, Drift offers to add the words as a task. It does that only if you choose the line. What you type stays on your computer.
@@ -170,13 +174,15 @@ A second notch follows each download and ends with Show in folder and Add to She
 
 Closing the card only hides it. The download goes on.
 
-## Files from your phone
+## Files to and from your phone
 
 1. Open the notch, Tools, Phone, and press Show the code.
 2. Point the phone camera at the code and open the link.
-3. Pick photos or files.
 
-They land on the Shelf and in Downloads, From phone. Phone and computer need the same Wi-Fi. The link works until you press Stop, or for ten minutes after the last file. It is not encrypted, so use it at home or at work and not in a café. If the page does not open, allow Drift for private networks in the Windows firewall.
+- **From the phone:** choose photos or files on the phone. They land on the Shelf and in Downloads, From phone.
+- **To the phone:** press **Add files**, drop files on this page, or press **To phone** on the Shelf. They show on the phone within a few seconds, and you press Get there. A folder comes as a ZIP. On an iPhone, open a picture and hold it to keep it in Photos.
+
+Only what you add can be seen on the phone. Stop takes it back. Phone and computer need the same Wi-Fi. The link works until you press Stop, or for ten minutes after the last file. It is not encrypted, so use it at home or at work and not in a café. If the page does not open, allow Drift for private networks in the Windows firewall.
 
 ## Meetings
 
@@ -186,6 +192,8 @@ Drift asks your calendar every ten minutes. On Windows the address is encrypted 
 
 ## Tools
 
+- **Quick switches:** the line over the tiles switches Wi-Fi, Bluetooth, dark mode and the microphone. A computer without one of them does not show it. The microphone switch silences every microphone that is connected, also one that only your calls use, and later opens only the ones it closed. Before Bluetooth goes off while your mouse or keyboard needs it, Drift asks.
+- **Volume:** one slider for the computer and one for each app that has sound. Press the speaker to mute one app, or scroll over its slider. The speaker on the music page opens it too. At the top you see where the sound comes out. Press it to choose other speakers, headphones or a screen. A call moves along, unless you gave calls an output of their own in Windows.
 - **Keep awake:** press the tile to switch it on or off. Right-click it to choose 30 minutes, one hour, two or four. It ends by itself when the battery is down to 20%.
 - **Copy text:** press the tile and drag over the words, in a picture, a video or any window. Esc cancels. You can switch on Ctrl + Alt + T in Settings, Music and files, More options. Windows only for now.
 - **Convert:** right-click a file on the Shelf, or press Convert. Photos become JPG, PNG or WebP, get smaller, or join into one PDF. PDFs become photos or get smaller. The original never changes. The new file lands next to it.
@@ -347,6 +355,10 @@ The files are not encrypted, apart from the two in the table. Whoever can open y
 | The planner window | Yes | No. The button in the tab opens your tasks |
 | Command box | Yes | Yes, with the magnifying glass and the menu |
 | Copy text from the screen | Yes | No |
+| Volume for each app | Yes | No. macOS has one volume for all apps |
+| Choose speakers, headphones or a screen | Yes | Yes |
+| Lock, sleep and empty the bin by typing | Yes | Yes. macOS asks once whether Drift may control the Finder, for the Trash |
+| Quick switches | Wi-Fi, Bluetooth, dark mode, microphone | Wi-Fi, dark mode, microphone. macOS asks before Drift may change the dark mode |
 | Shortcuts that work in any app | Yes | No |
 | Start at sign-in from the settings of Drift | Yes | No. Add Drift under Login Items in the settings of macOS |
 | Dot for microphone and camera | Yes | No. macOS shows its own |

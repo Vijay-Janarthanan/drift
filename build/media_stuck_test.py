@@ -6,6 +6,17 @@ if __name__=='__main__' and 'leave' in sys.argv:
     # A Drift that ends while a question to Windows hangs.
     import drift
     pool=drift.ThreadPoolExecutor(1);pool.submit(threading.Event().wait);print('hangs',flush=True);drift.leave((pool,),.5);print('never here')
+if __name__=='__main__' and 'busy' in sys.argv:
+    # A Drift that ends while a job still works and a window waits to be deleted.
+    import os;os.environ['QT_QPA_PLATFORM']='offscreen'
+    import drift
+    from PySide6.QtCore import QObject
+    app=drift.QApplication([])
+    class Ear(QObject):
+        def event(self,e):return sum(range(200000))>0
+    def work():
+        while True:pass
+    ear=Ear();sys.setswitchinterval(1e-5);pool=drift.ThreadPoolExecutor(1);pool.submit(work);time.sleep(.3);ear.deleteLater();drift.leave((pool,),.3)
 import film
 from film import Film,Clock,finish
 import native;real_mend=getattr(native,'mend_media',None)
@@ -58,4 +69,7 @@ for text,w,want in (('the service that hangs is ended',world(good),[17]),('not o
     ended.clear();native.psutil=w;ok=native_mend();check(text,ended==want and ok==bool(want),(ended,ok))
 native.psutil=real
 p=subprocess.run([sys.executable,__file__,'leave'],capture_output=True,text=True,timeout=30);check('Drift can be closed while Windows hangs',p.returncode==0 and p.stdout.strip()=='hangs',(p.returncode,p.stdout,p.stderr[-300:]))
+tries=[subprocess.Popen([sys.executable,__file__,'busy']) for _ in range(4)];time.sleep(1);until_=time.monotonic()+25   # It went wrong in two of three.
+while any(a.poll() is None for a in tries) and time.monotonic()<until_:time.sleep(.1)
+over=[a.poll() for a in tries];[a.kill() for a in tries if a.poll() is None];check('and while a job still works',over==[0]*4,over)
 print(f'{len(bad)} failed: {bad}' if bad else 'A Windows that does not answer is noticed and repaired',flush=True);finish(bool(bad))

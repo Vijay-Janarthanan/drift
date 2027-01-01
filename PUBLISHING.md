@@ -16,11 +16,11 @@ The order matters. The website and the README link to files of the release, so *
 
 **1. Get it ready**
 
-1. `python build/release.py version 1.8.5` sets the version. Set the default tag in `.github/workflows/windows-setup.yml` and `.github/workflows/macos-dmg.yml` to the same version.
+1. `python build/release.py version 1.9.0` sets the version. Set the default tag in `.github/workflows/windows-setup.yml` and `.github/workflows/macos-dmg.yml` to the same version.
 2. When artwork changed, run `python build/catalogue_previews.py` and `python build/character_library.py`.
 3. `python build/site_planner.py` and `python build/site_gecko.py` bring the demo and the gecko of the website up to date. With `--check` they only say what is out of date.
 4. `python build/release.py` runs the tests, packs everything into `dist/` and checks the packages and the links in the documents. The tests of the planner page need Node, and the planner window is tested on a desktop that nobody sees.
-5. Write the release notes in `docs/release-1.8.5.md`. That folder is not part of the repository, so link to the release on GitHub and never to the file.
+5. Write the release notes in `docs/release-1.9.0.md`. That folder is not part of the repository, so link to the release on GitHub and never to the file.
 6. Push the candidate to the branch `mac-check`. It runs `build/mac_test.py` on real Macs and keeps pictures of the notch over another app.
 
 **2. Publish the source and the characters**
@@ -30,7 +30,7 @@ The order matters. The website and the README link to files of the release, so *
 
 **3. The GitHub release**
 
-9. Make a draft release `v1.8.5` for the tested commit. Attach the ZIPs from `dist/` and `SHA256SUMS.txt`.
+9. Make a draft release `v1.9.0` for the tested commit. Attach the ZIPs from `dist/` and `SHA256SUMS.txt`.
 10. Run the workflows **Windows Setup** and **macOS disk images** for that tag and check all three runners. Attach `Drift-Setup-x64.exe` and the two DMGs, and make the checksums again for all seven downloads.
 11. Paste the release notes and publish it. From then on, Drift offers the update.
 
@@ -99,6 +99,9 @@ After a change in `planner/web` or `planner/test`, run `python build/site_planne
 | `python build/tasks_test.py`, `app/test_tasks.py` | Tasks, sentences, reminders and the window for a new task |
 | `python build/lyrics_test.py` | Lyrics that follow the song, and their own notch |
 | `python app/test_command.py`, `build/command_test.py` | The command box: what typed words mean, what Enter does, and that nothing runs without being chosen |
+| `python build/mixer_test.py` | The Volume page: one slider for each app, and the choice of speakers. It changes no real sound |
+| `python build/switches_test.py` | Wi-Fi, Bluetooth, dark mode and the microphone, with stand-ins for the real ones |
+| `python build/phone_test.py` | Files from the phone and to the phone |
 | `python build/basics_test.py` | Every icon says what it does, and no question opens behind another window |
 | `python build/daybook_test.py` | What is written down stays, whatever happens to the computer |
 | `python build/trackers_test.py`, `home_test.py`, `year_test.py` | The rules of habits, health, goals, home, money, books, the plus and the year |

@@ -10,13 +10,14 @@ except Exception as ex:
     import report
     yearview=None;report.caught(ex,'yearview')
 from PySide6.QtCore import QRectF,QPointF,Qt
-views=('Tasks','Year','Tools','Devices','Phone','Prompter','AI usage','Command')
+views=('Tasks','Year','Tools','Volume','Devices','Phone','Prompter','AI usage','Command')
 # These stay open when the pointer leaves. A script keeps running until it is closed.
 sticky=('Prompter','Phone','Command')
 # No message, volume bar or full screen app covers these. Somebody is reading or typing.
 alone=('Prompter','Command')
-def size(h,v):
-    """Width and height of a page that depends on what it shows."""
+ROW=50   # The quick switches over the tools.
+def size(h,v,i=None):
+    """Width and height of a page that depends on what it shows. i: the notch it is in."""
     y=h.handy
     if v=='Tasks':n=len(h.o['tasks']);return 500,96+46*min(5,n)+(18 if n>5 else 6) if n else 232
     if v=='Year':return yearview.SIZE if yearview else (500,284)
@@ -24,6 +25,8 @@ def size(h,v):
     if v=='Command':return h.box.size()
     if v=='Phone':return 500,254
     if v=='Devices':n=len(y.gear);return 500,102+37*min(4,n) if n else 232
+    if v=='Tools':return 500,308+(ROW if y.switches.shown() else 0)
+    if v=='Volume':return (500,102+OUT*min(OUTS,len(y.mixer.outs))) if i in y.mixer.choosing else (500,150+38*max(1,len(y.mixer.shown())))
     if v=='AI usage':return 500,206+(60 if h.o['ai'] and any(y.limits.rows.values()) else 0)
 def tools(h):
     """Key, icon, name and the small line under it."""
@@ -32,7 +35,7 @@ def tools(h):
     return [('Weather','Weather','Weather',s.degrees(sky['temperature_2m']) if sky else ''),('Calendar','Calendar','Calendar',clocktext(o,dt.datetime.fromtimestamp(meet['start']),False) if meet else dt.datetime.now().strftime('%d %b').lstrip('0')),('System','System','System',f'{h.stats[0]:.0f}% memory' if h.stats[2] else ''),('Battery','Battery','Battery',f'{bat.percent:.0f}%' if bat else 'Plugged in'),
         ('Keep awake','Awake','Keep awake',y.staying()),('Copy text','Scan text','Copy text',''),('Phone','Phone','Phone','Receiving' if y.phone.server else ''),('Prompter','Prompter','Prompter',''),
         ('Live video','Video','Live video','On' if h.live.source else ''),('Inbox','Mail','Inbox',f'{len(s.inbox)} new' if s.inbox else ''),('Alerts','Alerts','Alerts','' if o['alerts'] else 'Off'),('AI usage','AI usage','AI usage',f'{max(used):.0f}% used' if used else '' if o['ai'] else 'Off'),
-        ('Companion','Paw','Companion','Level '+str(1+o['xp']//10)),('Output','Sound','Sound',f'{h.vol}%'),('Devices','Devices','Devices',f'{low}% lowest' if low is not None else ''),('Displays','Screen','Displays',f'{len(h.windows)} in use')]
+        ('Companion','Paw','Companion','Level '+str(1+o['xp']//10)),('Volume','Mute' if h.muted else 'Sound','Volume','Muted' if h.muted else f'{h.vol}%'),('Devices','Devices','Devices',f'{low}% lowest' if low is not None else ''),('Displays','Screen','Displays',f'{len(h.windows)} in use')]
 def draw(i,p,v,w,ht,k):
     h=i.h;o=i.o;y=h.handy;fg,mut,acc,bg=k.fg,k.mut,k.acc,k.bg;txt=k.txt
     if v=='Tasks':todo(i,p,w,ht,k);return
@@ -40,8 +43,9 @@ def draw(i,p,v,w,ht,k):
     if v=='Command':h.box.draw(i,p,w,ht,k);return
     if v=='Tools':
         k.tile('Command',20,54,460,38,True,False,14);icon(p,41,73,'Search',col(acc),17);txt(60,54,300,38,command_box.HINT,13,mix(mut,fg,k.warm('Command')));key=command_box.KEYS.get(o['boxKey'],('',''))[1] if h.box.keys and not h.box.taken else '';key and k.right(300,54,166,38,key,11,mut)
+        down=ROW if quick(i,p,k) else 0
         for j,(key,ic,name,val) in enumerate(tools(h)):
-            x=20+j%4*116;t=100+j//4*49;on=key=='Keep awake' and y.awake or key=='Phone' and y.phone.server
+            x=20+j%4*116;t=100+down+j//4*49;on=key=='Keep awake' and y.awake or key=='Phone' and y.phone.server
             k.tile(key,x,t,112,42,True,False,14)
             if on:rect(p,x,t,112,42,14,col(acc,.14))
             k.badge(x+8,t+8,26,ic)
@@ -58,6 +62,7 @@ def draw(i,p,v,w,ht,k):
             if level is None:k.right(300,t-15,176,30,'Connected',12,mut)
             else:k.bar(322,t-2.5,104,level/100,c);k.right(430,t-15,46,30,f'{level}%',12,fg,True)
             if j<min(4,len(y.gear))-1:rect(p,24,t+18,452,1,0,col(fg,.06))
+    elif v=='Volume':volume(i,p,w,ht,k)
     elif v=='Phone':phone(i,p,w,ht,k)
     elif v=='Prompter':prompter(i,p,w,ht,k)
     elif v=='AI usage':usage(i,p,w,ht,k)
@@ -66,12 +71,60 @@ def year(i,p,w,ht,k):
     today=dt.date.today();n=(dt.date(today.year,12,31)-today).days
     k.txt(22,96,w-44,44,'The last day' if not n else f"{n} {'day' if n==1 else 'days'} left",30,k.fg,False,True);k.txt(22,140,w-44,22,f"in {today.year}",13,k.mut,False,True)
     k.btn('year:open',w/2-84,184,168,32,'Open the day' if i.h.opens else 'Open your tasks',True)
+def quick(i,p,k):
+    """Wi-Fi, Bluetooth, dark mode and the microphone, as far as this computer has them. They share the line."""
+    import switches
+    s=i.h.handy.switches;rows=s.shown();fg,mut,acc=k.fg,k.mut,k.acc;a=(464-4*len(rows))/len(rows) if rows else 0
+    for j,n in enumerate(rows):
+        x=20+j*(a+4);y=100;key='switch:'+n;on=s.on[n];over=k.warm(key);down=i.pressed==key;roomy=a>150
+        k.hit(key,x,y,a,42);rect(p,x+down,y+down,a-2*down,42-2*down,14,col(acc,.15+.07*over) if on else col(fg,.035+.05*over))
+        rect(p,x+8,y+8,26,26,13,col(acc) if on else col(fg,.12));icon(p,x+21,y+21,dict(wifi='Wifi',bluetooth='Bluetooth',dark='Dark',mic='Mic' if on else 'Mic off')[n],col(k.ink if on else mut),15)
+        name='Mic' if n=='mic' and not roomy else switches.NAMES[n];k.txt(x+41,y+5,a-44-(44 if roomy else 0),17,name,12,fg,True);k.txt(x+41,y+21,a-44,15,('On' if on else 'Muted') if n=='mic' else 'On' if on else 'Off',10,acc if on else mut,True)
+        if roomy:rect(p,x+a-46,y+12,34,18,9,col(acc) if on else col(fg,.16));rect(p,x+a-(28 if on else 44),y+14,14,14,7,col(k.ink if on else '#ffffff' if QColor(fg).lightnessF()>.5 else '#ffffff'))
+    return bool(rows)
+TRACK=224,194   # Where the sliders start, and how long they are.
+OUT,OUTS=42,9   # One line for each output, and how many fit.
+def along(x):return clamp((x-TRACK[0])/TRACK[1])
+def volume(i,p,w,ht,k):
+    """Where the sound comes out, a slider for the whole computer, and one for each app with sound."""
+    h=i.h;m=h.handy.mixer;fg,mut,acc=k.fg,k.mut,k.acc;rows=m.shown();x,a=TRACK;playing=sum(b['live'] for b in rows);out=m.out;k.btn('Sound settings',352,53,124,28)
+    if i in m.choosing:outputs(i,p,m,k);return
+    if out:
+        wide=min(300,k.wide(out['name'],13,True)+(72 if len(m.outs)>1 else 48))
+        if len(m.outs)>1:k.tile('out:choose',24,52,wide,30,True,False,15);icon(p,24+wide-17,67,'Down',col(mut),12)
+        icon(p,41,67,out['kind'],col(acc),16);k.txt(56,52,wide-(62 if len(m.outs)>1 else 34),30,out['name'],13,fg,True)
+    else:k.txt(24,53,330,28,f"{playing} app{'s' if playing!=1 else ''} playing" if playing else 'Nothing is playing',14,mut)
+    for j,b in enumerate([m.row('main'),*rows]):
+        y=108+38*j+(4 if j else 0);id=b['id'];key='level:'+id;quiet=b['muted'];held=i.pressed==key;over=1. if held else k.warm(key);tone=mut if quiet else acc
+        if not j:k.badge(24,y-13,26,'Sound')
+        elif b['path'] and Path(b['path']).exists():p.drawPixmap(27,round(y-10),20,20,h.studio.file_icon(b['path']))
+        else:icon(p,37,y,'System' if id=='system' else 'Music',col(mut),17)
+        k.txt(62,y-15,112,30,b['name'],13,fg if b['live'] else mix(fg,mut,.55),not j or b['live'])
+        k.ib('quiet:'+id,194,y,'Mute' if quiet else 'Sound',16,acc if quiet else mut,n=14)
+        k.hit(key,x-10,y-15,a+20,30);full=b['level']/100;tall=5+2*over
+        rect(p,x,y-tall/2,a,tall,tall/2,col(fg,.14))
+        if full>0:rect(p,x,y-tall/2,max(tall,a*full),tall,tall/2,col(tone,.5 if quiet else 1))
+        r=5.5+2*over;rect(p,x+a*full-r,y-r,2*r,2*r,r,col(mix(tone,fg,.5) if quiet else '#ffffff' if QColor(fg).lightnessF()>.5 else fg))
+        k.right(424,y-15,52,30,'Muted' if quiet else f"{b['level']}%",12,mut if quiet else fg,True)
+        if not j:rect(p,24,y+21,452,1,0,col(fg,.08))
+    if not rows:
+        k.txt(22,142,w-44,24,'macOS has one volume for all apps.' if not WIN else 'Apps show here as soon as they make a sound.',13,mut,False,True)
+def outputs(i,p,m,k):
+    """Everything that can play the sound, one line each."""
+    fg,mut,acc=k.fg,k.mut,k.acc;k.ib('out:back',34,67,'Back',15,mut,True,14);k.txt(58,52,280,30,'Play the sound on',14,fg,True)
+    for j,a in enumerate(m.outs[:OUTS]):
+        key='out:'+a['id'];y=92+OUT*j;on=a['on'];k.tile(key,20,y,460,OUT-4,on,False,12);icon(p,42,y+(OUT-4)/2,a['kind'],col(acc if on else mut),18)
+        if a['more']:k.txt(66,y+4,370,18,a['name'],13,fg,on);k.txt(66,y+21,370,15,a['more'],11,mut)
+        else:k.txt(66,y,370,OUT-4,a['name'],13,fg,on)
+        if on:icon(p,458,y+(OUT-4)/2,'Check',col(acc),15)
 def phone(i,p,w,ht,k):
     f=i.h.handy.phone;fg,mut,acc=k.fg,k.mut,k.acc;txt=k.txt
     if not f.server:
-        k.badge(w/2-23,62,46,'Phone');txt(22,118,456,24,f.error or 'Send files from your phone',15,fg,True,True)
-        txt(22,142,456,20,'Scan a code, pick photos or files, and they land in your Shelf.',12,mut,False,True);txt(22,160,456,20,'Phone and computer need the same Wi-Fi. No app and no account.',12,mut,False,True)
-        k.btn('phone:start',w/2-74,196,148,34,'Try again' if f.error else 'Show the code',True);return
+        k.badge(w/2-23,62,46,'Phone');n=len(f.files);txt(22,118,456,24,f.error or (f"{n} file{'s' if n!=1 else ''} ready for your phone" if n else 'Files to and from your phone'),15,fg,True,True)
+        txt(22,142,456,20,'Scan a code with the phone, and files go both ways.',12,mut,False,True);txt(22,160,456,20,'Both need the same Wi-Fi. No app and no account.',12,mut,False,True)
+        k.btn('phone:start',w/2-(114 if n else 74),196,148,34,'Try again' if f.error else 'Show the code',True)
+        if n:k.btn('phone:clear',w/2+42,196,72,34,'Clear')
+        return
     # Phones read dark on white best, so the code keeps its own light card.
     side=176;rect(p,24,58,side,side,18,col('#ffffff'));n=len(f.grid);cell=(side-26)/n;p.save();p.setPen(Qt.NoPen);p.setBrush(col('#0b0b0e'));p.setRenderHint(QPainter.Antialiasing,False)
     for r,row in enumerate(f.grid):
@@ -83,12 +136,16 @@ def phone(i,p,w,ht,k):
             p.drawRect(QRectF(37+c*cell,71+r*cell,(e-c)*cell,cell));c=e
     p.restore()
     txt(222,60,256,24,'Scan with your phone',17,fg,True)
-    txt(222,86,256,18,'Use the camera, then pick your files.',12,mut);txt(222,104,256,18,'Both need to be on the same Wi-Fi.',12,mut)
-    busy=f.part>=0;rect(p,222,136,8,8,4,col(acc,1 if f.status!='Waiting for your phone' else .45));txt(238,130,238,20,f.name if busy else f.status,12,fg,True)
-    if busy:k.bar(222,158,210,f.part,acc,5);k.right(434,150,42,20,f'{round(100*f.part)}%',11,mut,True)
-    else:
+    txt(222,84,256,18,'Both need to be on the same Wi-Fi.',12,mut);rows=f.files;y=136 if not rows else 180
+    for j,a in enumerate(rows[-3 if len(rows)<4 else -2:][::-1]):
+        t=106+22*j;now=f.going.get(a['id'],f.going.get('all'))
+        txt(222,t,186,20,a['name'],12,fg,True);k.right(400,t,78,20,f'{100*now:.0f}%' if now is not None else 'Sent' if a['done'] else 'Ready',11,acc if now is not None else mut,True)
+    if len(rows)>3:txt(222,150,256,20,f'and {len(rows)-2} more',11,mut)
+    busy=f.part>=0;rect(p,222,y,8,8,4,col(acc,1 if f.status!='Waiting for your phone' else .45));txt(238,y-6,238 if not busy else 150,20,f.name if busy else f.status,12,fg,True)
+    if busy:k.bar(396,y+1.5,44,f.part,acc,5);k.right(434,y-6,44,20,f'{round(100*f.part)}%',11,mut,True)
+    elif not rows:
         for j,line in enumerate(('If the page does not open, allow Drift for','private networks in the Windows firewall.') if WIN else ('The code stops working when you press Stop.',)):txt(222,152+16*j,256,17,line,11,mut)
-    k.btn('phone:link',222,202,96,30,'Copy link');k.btn('phone:stop',326,202,72,30,'Stop')
+    k.btn('phone:add',222,202,90,30,'Add files',True);k.btn('phone:link',318,202,90,30,'Copy link');k.btn('phone:stop',414,202,62,30,'Stop')
 def prompter(i,p,w,ht,k):
     t=i.h.handy.prompter;o=i.o;fg,mut,acc=k.fg,k.mut,k.acc;pad=30;top=12;low=ht-54
     if not i.still:t.move()

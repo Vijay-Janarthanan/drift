@@ -72,7 +72,7 @@ def mac(arch,label):
         def add(path,data,mode=0o644):
             if prefix+path in z.NameToInfo:return
             item=zipfile.ZipInfo(prefix+path);item.create_system=3;item.external_attr=(stat.S_IFREG|mode)<<16;item.compress_type=zipfile.ZIP_DEFLATED;z.writestr(item,data)
-        add('Info.plist',plistlib.dumps(dict(CFBundleIconFile='Drift.icns',CFBundleName='Drift',CFBundleDisplayName='Drift',CFBundleIdentifier='local.drift.companion',CFBundleShortVersionString=VERSION,CFBundleVersion=VERSION,CFBundleExecutable='Drift',CFBundlePackageType='APPL',LSUIElement=True,NSHighResolutionCapable=True,LSMinimumSystemVersion='12.0',NSAppleEventsUsageDescription='Control playback in Music and Spotify and display the current song.')))
+        add('Info.plist',plistlib.dumps(dict(CFBundleIconFile='Drift.icns',CFBundleName='Drift',CFBundleDisplayName='Drift',CFBundleIdentifier='local.drift.companion',CFBundleShortVersionString=VERSION,CFBundleVersion=VERSION,CFBundleExecutable='Drift',CFBundlePackageType='APPL',LSUIElement=True,NSHighResolutionCapable=True,LSMinimumSystemVersion='12.0',NSAppleEventsUsageDescription='Control playback in Music and Spotify, display the current song, and switch dark mode or empty the Trash when you ask for it.')))
         add('MacOS/Drift','''#!/bin/sh
 set -eu
 cd "$(dirname "$0")/../Resources"
