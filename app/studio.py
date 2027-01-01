@@ -63,6 +63,10 @@ def find_cover(title,artist):
             if at.scheme!='https' or not (at.hostname or '').endswith('.mzstatic.com'):return None
             with urlopen(Request(url,headers={'User-Agent':'DriftDesktop/2.1'}),timeout=7) as r:return r.read(3000000)
     return None
+def filmed(title):
+    """A title without the film it is from, and that film: 'Song (From "Film")'."""
+    at=re.search(r'\s*[-–(\[]\s*from\s+["“](.+?)["”]\s*[)\]]?',title,re.I);rest=title[:at.start()]+title[at.end():] if at else ''
+    return (rest,at[1]) if rest.strip() else (title,'')
 def lyrics(song):
     """Timed lines. The exact song first, then a version of it with the same length and another spelling."""
     from urllib.error import HTTPError
@@ -72,14 +76,19 @@ def lyrics(song):
         if artist.strip():rows=timed(lookup('lrclib.net','/api/get',dict(artist_name=artist,track_name=title,duration=length)).get('syncedLyrics'))
     except Exception as ex:lost=None if isinstance(ex,HTTPError) and ex.code in (400,404) else ex   # Unknown, or refused. The same question would get the same answer.
     if rows:return rows
-    tries=[(title,artist)]
-    if ' - ' in title:tries.append(tuple(title.split(' - ',1)[::-1]))   # A video: "Artist - Title".
-    tries.append((title,''))   # Players often name the singer where the site names the composer.
-    for name,by in dict.fromkeys(tries):
-        want=words(re.split(r'\s(?:ft|feat|featuring)\b',name,flags=re.I)[0])
-        if not by and len(' '.join(want))<12:continue   # Many songs share a short title.
-        found=lookup('lrclib.net','/api/search',dict(track_name=' '.join(want) or name,**dict(artist_name=by.strip()) if by else {}))
-        close=[r for r in found if r.get('syncedLyrics') and abs((r.get('duration') or 0)-length)<=3 and (by or words(r.get('trackName') or '')==want)]
+    title,film=filmed(title);wanted=lambda name:words(re.split(r'\s(?:ft|feat|featuring)\b',name,flags=re.I)[0])
+    # What to ask for, and whether the title then has to be exactly this one.
+    tries=[]
+    if film:tries.append((title,'album_name',film,True))
+    if artist.strip():tries.append((title,'artist_name',artist.strip(),False))
+    if ' - ' in title:by,name=title.split(' - ',1);tries.append((name,'artist_name',by.strip(),False))   # A video: "Artist - Title".
+    # Players often name the singer where the site names the composer. Many songs share a short title, so that one needs a name: for a film song
+    # the player lists the composer, all singers and the poet, and the site some of them.
+    if len(' '.join(wanted(title)))>=12:tries.append((title,'','',True))
+    else:tries+=[(title,'artist_name',a,True) for a in re.split(r'\s*[,;&/•]\s*|\s(?:feat|ft|featuring|and)\b\.?\s*',artist,flags=re.I) if len(a)>2 and a!=artist][:3]
+    for name,field,value,exact in tries:
+        want=wanted(name);found=lookup('lrclib.net','/api/search',{'track_name':' '.join(want) or name,**({field:value} if field else {})})
+        close=[r for r in found if r.get('syncedLyrics') and abs((r.get('duration') or 0)-length)<=3 and (not exact or words(filmed(r.get('trackName') or '')[0])==want)]
         rows=timed(min(close,key=lambda r:abs(r['duration']-length))['syncedLyrics']) if close else []
         if rows:return rows
     if lost:raise lost   # Not a no, so it is worth asking again.

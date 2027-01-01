@@ -18,7 +18,7 @@ check('nothing to read gives no lines',lyrics.parse('')==[] and lyrics.parse('Pl
 check('the line being sung is found',[lyrics.spot(rows,t) for t in (0,12.4,12.5,19.9,500)]==[0,0,1,2,6])
 check('a line fills while it is sung',lyrics.sung(rows,1,12.5,200)==0 and 0<lyrics.sung(rows,1,13.3,200)<1 and lyrics.sung(rows,1,15.9,200)==1)
 
-# Asking the site. What it knows: title, artist, length, and what it is told to answer first.
+# Asking the site. What it knows: title, artist, length and perhaps the album, and what it is told to answer first.
 from urllib.error import HTTPError
 def library(*known,broken=()):
     """A stand-in for the site. broken: the paths that fail this time."""
@@ -29,10 +29,11 @@ def library(*known,broken=()):
         if path=='/api/get':
             # Like the real one: it refuses a question without a title or an artist, or with a length outside of 1 to 3600 seconds.
             if not ask['track_name'] or not ask['artist_name'] or not 1<=ask['duration']<=3600:raise HTTPError(host+path,400,'Bad Request',None,None)
-            for t,a,d in known:
+            for t,a,d,*_ in known:
                 if (t,a)==(ask['track_name'],ask['artist_name']) and abs(d-ask['duration'])<=2:return row(t,a,d)
             raise HTTPError(host+path,404,'Not Found',None,None)
-        return [row(t,a,d) for t,a,d in known if set(studio.words(ask['track_name']))<=set(studio.words(t)) and ask.get('artist_name','').casefold() in a.casefold()]
+        return [row(t,a,d) for t,a,d,*album in known if set(studio.words(ask['track_name']))<=set(studio.words(t)) and ask.get('artist_name','').casefold() in a.casefold()
+            and ask.get('album_name','').casefold() in ''.join(album).casefold()]
     lookup.asked=asked;return lookup
 def find(title,artist,length,*known,site=None,**k):
     """The words found, or the name of the error."""
@@ -50,6 +51,19 @@ got=find('Kurukku Paathaiyile','The Singer',303,('Kurukku Paathaiyile Remix Nigh
 got=find('The Pair - Closer (Lyric) ft. A Friend','PairVEVO',245,closer);check('a video that has the artist in its title',got=='Closer by The Pair, 245',got)
 got=find('Closer','The Pair',245,broken=('/api/get',));check('nothing found while the site fails is a failure, so it is asked again',got=='OSError',got)
 got=find('Closer','The Pair',245,closer,broken=('/api/get',));check('found the other way is found',got=='Closer by The Pair, 245',got)
+# Songs from films. Players name the composer, every singer and the poet, the site names two of them, and the title may be very short.
+crew='The Composer, First Singer, Second Singer & A. Poet';tik=('Tik Tik','Second Singer, Ranjan',283,'Night Bus')
+got=find('Tik Tik (From "Night Bus")',crew,283.4,tik);check('a short film song with a list of names is found',got=='Tik Tik by Second Singer, Ranjan, 283',got)
+got=find('Tik Tik',crew,283.4,tik);check('by one of its singers alone, when the title does not name the film',got=='Tik Tik by Second Singer, Ranjan, 283',got)
+got=find('Tik Tik (From "Night Bus")','Somebody Else',283,tik);check('by its film alone, when the site names other people',got=='Tik Tik by Second Singer, Ranjan, 283',got)
+got=find('Tik Tik - From “Night Bus”','Somebody Else',283,tik);check('the film may also stand behind a dash',got=='Tik Tik by Second Singer, Ranjan, 283',got)
+got=find('Tik Tik','Second Singer, Ranjan',283,('Tik Tik - From "Night Bus"','Ranjan',283));check('on the site as well',got=='Tik Tik - From "Night Bus" by Ranjan, 283',got)
+got=find('Tik Tik (From "Night Bus")',crew,283,('Tik Tik','Another Singer',283,'Day Train'));check('the same title from another film is another song',got=='',got)
+got=find('Tik Tik (From "Night Bus")',crew,290,tik);check('and another length is another version',got=='',got)
+got=find('Tik Tik',crew,283,('Tik Tik Remix Night','First Singer',283));check('one singer alone is not enough for a title that only contains it',got=='',got)
+got=find('One Two','Simon, The Maker',200,('One Two','Simon, The Maker',200),broken=('/api/get',));check('a comma may belong to the name',got=='One Two by Simon, The Maker, 200',got)
+got=find('Tik Tik (From "Night Bus")','One Name, Two Name, Three Name, Four Name, Five Name & Six Name',283);check('a song nobody knows costs a few questions, not one for every name',got=='' and len(seen)<=6,(got,len(seen)))
+got=find('Back','AC/DC',200,('Back','ACTOR',200));check('scraps of a name are no singers',got=='',got)
 # What the site refuses is no connection that failed: asking the same again would be refused again.
 got=find('Closer','The Pair',0,closer);check('without a length nothing is sent',got=='' and not seen,(got,seen))
 got=find('Closer','The Pair',None,closer);check('also when the player says none',got=='' and not seen,(got,seen))
