@@ -20,6 +20,7 @@ Record the commit, operating system, display setup and results with each release
 
 ## Regression checks
 
+- [ ] On macOS, start playback in Cosmotune. Check that the title and position update and that Pause in Drift keeps the track paused. Open the headphones menu and verify that the player row appears only when a second player is available.
 - [ ] Check alert delivery, permission prompts and reconnecting with temporary settings.
 - [ ] Use a local server to exercise update discovery, verification and replacement.
 - [ ] Verify theme coverage, regional festival dates and pack updates.
