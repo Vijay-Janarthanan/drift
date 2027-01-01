@@ -1,35 +1,35 @@
 {
-  "tag": "v1.8.3",
-  "published": "2027-01-01T05:24:54Z",
-  "count": 18,
-  "total": 388,
-  "windows": 144,
-  "apple": 122,
-  "intel": 122,
+  "tag": "v1.8.4",
+  "published": "2027-01-01T07:58:35Z",
+  "count": 19,
+  "total": 403,
+  "windows": 149,
+  "apple": 127,
+  "intel": 127,
   "assets": {
     "Drift-Apple-Silicon.dmg": {
-      "size": 85294216,
+      "size": 85327941,
       "count": 0
     },
     "Drift-Apple-Silicon.zip": {
       "size": 81951351,
-      "count": 1
+      "count": 0
     },
     "Drift-Intel.dmg": {
-      "size": 84921909,
+      "size": 84968364,
       "count": 0
     },
     "Drift-Intel.zip": {
       "size": 81590942,
-      "count": 1
+      "count": 0
     },
     "Drift-Setup-x64.exe": {
-      "size": 41888863,
+      "size": 41889104,
       "count": 0
     },
     "Drift-Windows-x64.zip": {
-      "size": 41602237,
-      "count": 1
+      "size": 41602478,
+      "count": 0
     }
   }
 }
