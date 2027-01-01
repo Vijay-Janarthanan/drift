@@ -68,8 +68,7 @@ def sounding():
 
 @cache
 def told_only_to_apple():
-    version = Foundation.NSProcessInfo.processInfo().operatingSystemVersion()
-    return (version.majorVersion, version.minorVersion) >= (15, 4)
+    return tuple(Foundation.NSProcessInfo.processInfo().operatingSystemVersion())[:2] >= (15, 4)
 
 
 @cache

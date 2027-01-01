@@ -210,6 +210,7 @@ class NowPlaying(unittest.TestCase):
         self.clock = self.enterContext(patch.object(mac_media.time, 'monotonic', return_value=50.))
         self.enterContext(patch.object(mac_media, 'kept', ({}, float('-inf'))))
         self.enterContext(patch.object(mac_media, 'sounding', return_value=True))
+        self.version_rule = mac_media.told_only_to_apple.__wrapped__
         self.only_apple = self.enterContext(patch.object(mac_media, 'told_only_to_apple', return_value=False))
         self.tool = self.enterContext(patch.object(mac_media.subprocess, 'check_output', return_value=b'{}'))
 
@@ -220,6 +221,13 @@ class NowPlaying(unittest.TestCase):
         answer = dict(bundle='com.cosmotune.app', app='Cosmotune', pid=1234, title='Söng', artist='Performer',
                       duration=120, pos=12, rate=1.5, stamp=1000, playing=True, seek=True)
         self.tool.return_value = json.dumps({**answer, **said}, ensure_ascii=False).encode()
+
+    def test_the_version_of_this_mac_decides(self):
+        self.assertIsInstance(self.version_rule(), bool)
+        with patch.object(self.media.Foundation, 'NSProcessInfo') as info:
+            for version, only_apple in (((14, 7, 1), False), ((15, 3, 2), False), ((15, 4, 0), True), ((26, 0, 0), True)):
+                info.processInfo.return_value.operatingSystemVersion.return_value = version
+                self.assertIs(self.version_rule(), only_apple, version)
 
     def test_withheld_song_is_read_with_apples_own_tool(self):
         self.withhold()
