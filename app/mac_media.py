@@ -1,12 +1,15 @@
 """The current macOS Now Playing session. All calls run on Drift's media worker.
 
-MediaRemote is private and some system versions don't expose a session to
-third-party apps. Keep this optional so the AppleScript players still work.
+MediaRemote is private. Since macOS 15.4 it tells other apps who plays and still takes
+their commands, but it tells the song only to Apple's own programs. The song is then read
+with osascript. Keep this optional so the AppleScript players still work.
 """
 import ctypes as c
 from datetime import datetime, timezone
 from functools import cache
+import json
 import math
+import subprocess
 import threading
 import time
 
@@ -110,52 +113,93 @@ def seconds(value):
     return 0.
 
 
+def told_here(path, request):
+    """The song as macOS tells it to Drift itself. Nothing since macOS 15.4."""
+    item = request.localNowPlayingItem()
+    if not item:
+        return
+    client = path.client()
+    info = item.nowPlayingInfo() or {}
+    def get(key):
+        return info.get('kMRMediaRemoteNowPlayingInfo' + key)
+
+    stamp = get('Timestamp')
+    return dict(bundle=client.bundleIdentifier(), app=client.displayName(), pid=client.processIdentifier(),
+                title=get('Title'), artist=get('Artist'), duration=get('Duration'), pos=get('ElapsedTime'),
+                rate=get('PlaybackRate'), cover=get('ArtworkIdentifier'), playing=request.localIsPlaying(),
+                stamp=stamp.timeIntervalSince1970() if hasattr(stamp, 'timeIntervalSince1970') else None,
+                seek=hasattr(request, 'localSupportedCommands') and any(
+                    c.command() == SEEK and c.isEnabled() for c in request.localSupportedCommands() or ()))
+
+
+# The same questions in JavaScript. It sends no Apple events, so macOS asks for no permission.
+ASK = """ObjC.import('Foundation')
+function run() {
+  $.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/MediaRemote.framework').load
+  const request = $.NSClassFromString('MRNowPlayingRequest')
+  const path = request.localNowPlayingPlayerPath, item = request.localNowPlayingItem
+  if (path.isNil() || item.isNil()) return '{}'
+  const client = path.client, info = item.nowPlayingInfo, commands = request.localSupportedCommands
+  const get = key => info.objectForKey('kMRMediaRemoteNowPlayingInfo' + key)
+  const plain = key => { const value = get(key); return value.isNil() ? null : ObjC.unwrap(value) }
+  const stamp = get('Timestamp')
+  let seek = false
+  for (let n = 0; !commands.isNil() && n < commands.count; n++) {
+    const c = commands.objectAtIndex(n)
+    if (c.command == SEEK && c.isEnabled) seek = true
+  }
+  return JSON.stringify({
+    bundle: ObjC.unwrap(client.bundleIdentifier), app: ObjC.unwrap(client.displayName), pid: client.processIdentifier,
+    title: plain('Title'), artist: plain('Artist'), duration: plain('Duration'), pos: plain('ElapsedTime'),
+    rate: plain('PlaybackRate'), stamp: stamp.isNil() ? null : stamp.timeIntervalSince1970,
+    playing: !!request.localIsPlaying, seek: seek})
+}""".replace('SEEK', str(SEEK))
+
+
+def told_to_apple():
+    """The song as macOS tells it to osascript, which is Apple's own program."""
+    return json.loads(subprocess.check_output(['/usr/bin/osascript', '-l', 'JavaScript', '-e', ASK],
+                                              timeout=3, stderr=subprocess.DEVNULL) or b'{}')
+
+
 def now_playing():
     try:
         with objc.autorelease_pool():
             path = player_path()
             if not path or not path.client():
                 return
-            client = path.client()
-            bundle = str(client.bundleIdentifier() or '')
             request = Foundation.NSClassFromString('MRNowPlayingRequest')
-            item = request.localNowPlayingItem()
-            if not bundle or not item:
+            song = told_here(path, request)
+            here = song is not None
+            if not here:
+                song = told_to_apple()
+            bundle, title, artist = (str(song.get(k) or '') for k in ('bundle', 'title', 'artist'))
+            playing = bool(song['playing']) if bundle else False
+            if not bundle or not playing and not (title or artist):
                 return
-            info = item.nowPlayingInfo() or {}
-            def get(key):
-                return info.get('kMRMediaRemoteNowPlayingInfo' + key)
-
-            title, artist = str(get('Title') or ''), str(get('Artist') or '')
-            playing = bool(request.localIsPlaying())
-            if not playing and not (title or artist):
-                return
-            duration, pos = seconds(get('Duration')), seconds(get('ElapsedTime'))
-            stamp = get('Timestamp')
-            timestamp = stamp.timeIntervalSince1970() if hasattr(stamp, 'timeIntervalSince1970') else None
-            active = audio_output(client.processIdentifier()) if bundle == 'com.cosmotune.app' else None
+            duration, pos, timestamp = seconds(song['duration']), seconds(song['pos']), seconds(song['stamp'])
+            rate = seconds(song['rate']) or 1.
+            active = audio_output(song['pid']) if bundle == 'com.cosmotune.app' else None
             if active is not None:
                 # Cosmotune can leave both the Now Playing state and rate at paused
                 # while output runs. An unchanged timestamp must not count time spent paused.
                 playing = active
                 told = datetime.fromtimestamp(timestamp, timezone.utc) if timestamp else None
-                pos = cosmotune_clock.read((title, artist), pos, told, playing, duration, seconds(get('PlaybackRate')) or 1.)
+                pos = cosmotune_clock.read((title, artist), pos, told, playing, duration, rate)
             elif playing and timestamp:
                 age = time.time() - timestamp
                 if 0 < age <= (duration or 21600):
-                    pos += age * (seconds(get('PlaybackRate')) or 1.)
-            app = str(client.displayName() or bundle)
-            track = dict(source=bundle, app=app, bundle=bundle, title=title, artist=artist,
-                         playing=playing, duration=duration, pos=min(pos, duration) if duration else pos, seek=False)
-            if duration and hasattr(request, 'localSupportedCommands'):
-                track['seek'] = any(c.command() == SEEK and c.isEnabled() for c in request.localSupportedCommands() or ())
-            if get('ArtworkIdentifier'):
+                    pos += age * rate
+            track = dict(source=bundle, app=str(song['app'] or bundle), bundle=bundle, title=title, artist=artist,
+                         playing=playing, duration=duration, pos=min(pos, duration) if duration else pos,
+                         seek=bool(duration and song['seek']))
+            if here and song['cover']:
                 try:
-                    track['art'] = artwork(request, path, (bundle, title, artist, str(get('ArtworkIdentifier'))))
+                    track['art'] = artwork(request, path, (bundle, title, artist, str(song['cover'])))
                 except Exception:
                     pass  # Artwork can be unavailable even when the track is readable.
             return track
-    except (AttributeError, TypeError, ValueError, objc.error):
+    except (AttributeError, KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError, objc.error):
         return None
 
 

@@ -21,7 +21,7 @@ The order matters. The website and the README link to files of the release, so *
 3. `python build/site_planner.py` and `python build/site_gecko.py` bring the demo and the gecko of the website up to date. With `--check` they only say what is out of date.
 4. `python build/release.py` runs the tests, packs everything into `dist/` and checks the packages and the links in the documents. The tests of the planner page need Node, and the planner window is tested on a desktop that nobody sees.
 5. Write the release notes in `docs/release-1.9.0.md`. That folder is not part of the repository, so link to the release on GitHub and never to the file.
-6. Push the candidate to the branch `mac-check`. It runs `build/mac_test.py` on real Macs and keeps pictures of the notch over another app.
+6. Push the candidate to the branch `mac-check`. It runs `build/mac_test.py` and `build/mac_music_test.py` on real Macs and keeps pictures of the notch over another app.
 
 **2. Publish the source and the characters**
 
@@ -86,6 +86,7 @@ After a change in `planner/web` or `planner/test`, run `python build/site_planne
 | `python build/iron_display_test.py` | Portal fights, display actions, repaint areas and interruptions |
 | `python build/placement_test.py` | Top edge, camera clearance and companion window placement |
 | `python build/mac_test.py app` | Real Mac windows, focus, clicks and swipes with Finder in front |
+| `python app/test_mac_media.py`, `build/mac_music_test.py` | Music on a Mac: the song, its clock and the buttons, with two small players of our own. The first needs a Mac, the second a screen and `swiftc` too |
 | `python build/drag_test.py` | Grabbing and throwing a character, with simulated mouse events |
 | `python build/living_test.py` | A character as one body: which picture shows, and that rope, hat and hand fit |
 | `python build/outfit_fit_test.py` | Glasses, scarves, earmuffs and hats sit where they belong on every character |

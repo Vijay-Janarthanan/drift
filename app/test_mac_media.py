@@ -1,4 +1,5 @@
 """The system player and the two scriptable players, without touching real playback."""
+import json
 import subprocess
 import sys
 import unittest
@@ -24,6 +25,8 @@ class MacPlayers(unittest.TestCase):
                                         playing=False, duration=185., pos=32., seek=True)
         self.script = self.enterContext(patch.object(native, 'osa', return_value=''))
         self.control = self.enterContext(patch.object(native, 'remote_command'))
+        self.real_cover = native.music_cover
+        self.cover = self.enterContext(patch.object(native, 'music_cover', return_value=b'cover'))
 
     def test_paused_system_player_is_in_the_menu_and_follows_playback(self):
         hub = SimpleNamespace(o={**defaults, **studio.extras}, track=native.media())
@@ -99,6 +102,31 @@ class MacPlayers(unittest.TestCase):
         self.assertEqual([row['id'] for row in native.media()['players']], ['Music'])
         self.script.assert_not_called()
 
+    def test_music_keeps_its_own_cover_when_macos_gives_none(self):
+        self.assertNotIn('art', native.media())
+        self.cover.assert_not_called()
+        self.running.add('com.apple.Music')
+        self.system.return_value.update(app='Music', source='com.apple.Music', bundle='com.apple.Music')
+        self.assertEqual(native.media()['art'], b'cover')
+        self.system.return_value['art'] = b'from macOS'
+        self.assertEqual(native.media()['art'], b'from macOS')
+        self.cover.assert_called_once()
+
+    def test_music_is_asked_once_for_the_cover_of_a_song(self):
+        self.script.return_value = '«data tdtaFFD8FF00»'
+        for song in ('River', 'River', 'Sky'):
+            self.assertEqual(self.real_cover((song, 'Band')), b'\xff\xd8\xff\x00')
+        self.assertEqual(self.script.call_count, 2)
+        self.script.side_effect = subprocess.CalledProcessError(1, 'osascript')     # No cover, or not allowed.
+        self.assertEqual([self.real_cover(('Rain', 'Band')) for _ in range(3)], [None] * 3)
+        self.assertEqual(self.script.call_count, 3)
+
+    def test_an_unanswered_question_for_music_does_not_hold_the_song(self):
+        self.script.side_effect = subprocess.TimeoutExpired('osascript', 5)
+        self.assertIsNone(self.real_cover(('Snow', 'Band')))
+        self.script.side_effect, self.script.return_value = None, '«data JPEGFFD8»'
+        self.assertEqual(self.real_cover(('Snow', 'Band')), b'\xff\xd8')
+
     def test_pause_stays_pause_if_the_player_changes_state_before_the_click_arrives(self):
         from drift import Hub
         self.system.return_value['playing'] = True
@@ -133,6 +161,52 @@ class NowPlaying(unittest.TestCase):
         self.enterContext(patch.object(mac_media, 'player_path', return_value=self.path))
         self.enterContext(patch.object(mac_media.Foundation, 'NSClassFromString', return_value=self.request))
         self.enterContext(patch.object(mac_media.time, 'time', return_value=1010.))
+        self.tool = self.enterContext(patch.object(mac_media.subprocess, 'check_output', return_value=b'{}'))
+
+    def withhold(self, **said):
+        """macOS 15.4 and later: the player is named, its song is only told to Apple's own programs."""
+        self.request.localNowPlayingItem = self.request.localSupportedCommands = lambda: None
+        self.request.localIsPlaying = lambda: False
+        answer = dict(bundle='com.cosmotune.app', app='Cosmotune', pid=1234, title='Söng', artist='Performer',
+                      duration=120, pos=12, rate=1.5, stamp=1000, playing=True, seek=True)
+        self.tool.return_value = json.dumps({**answer, **said}, ensure_ascii=False).encode()
+
+    def test_withheld_song_is_read_with_apples_own_tool(self):
+        self.withhold()
+        track = self.media.now_playing()
+        self.assertEqual((track['source'], track['app'], track['title'], track['artist']),
+                         ('com.cosmotune.app', 'Cosmotune', 'Söng', 'Performer'))
+        self.assertEqual((track['playing'], track['duration'], track['pos'], track['seek']), (True, 120., 27., True))
+        self.assertEqual(self.tool.call_args[0][0][:3], ['/usr/bin/osascript', '-l', 'JavaScript'])
+        self.assertLessEqual(self.tool.call_args[1]['timeout'], 5)
+
+    def test_withheld_song_follows_the_sound_of_cosmotune(self):
+        self.withhold(playing=False, rate=0)
+        self.output.return_value = True
+        track = self.media.now_playing()
+        self.assertEqual((track['playing'], track['pos']), (True, 22.))
+        self.output.assert_called_with(1234)
+
+    def test_missing_values_of_a_withheld_song(self):
+        self.withhold(app=None, artist=None, duration=None, pos=None, rate=None, stamp=None, seek=True)
+        track = self.media.now_playing()
+        self.assertEqual((track['app'], track['artist'], track['duration'], track['pos'], track['seek']),
+                         ('com.cosmotune.app', '', 0., 0., False))
+
+    def test_apples_tool_may_fail(self):
+        self.withhold()
+        for answer in (b'', b'{}', b'[]', b'null', b'not json', b'\xff'):
+            self.tool.return_value = answer
+            self.assertIsNone(self.media.now_playing(), answer)
+        for error in (subprocess.TimeoutExpired('osascript', 3), subprocess.CalledProcessError(1, 'osascript'), OSError()):
+            self.tool.side_effect = error
+            self.assertIsNone(self.media.now_playing(), error)
+
+    def test_apples_tool_is_only_started_when_it_is_needed(self):
+        self.media.now_playing()
+        with patch.object(self.media, 'player_path', return_value=None):
+            self.media.now_playing()
+        self.tool.assert_not_called()
 
     def test_system_position_accounts_for_rate_and_holds_when_paused(self):
         track = self.media.now_playing()
@@ -192,3 +266,7 @@ class NowPlaying(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.media.remote_command('example.browser', 'play', 0)
         self.assertEqual(events, [2,4,5,('seek',12.5)])
+
+
+if __name__ == '__main__':
+    unittest.main()

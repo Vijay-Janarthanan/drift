@@ -18,6 +18,8 @@ jobs:
             label: Intel
           - runner: macos-15
             label: Apple-Silicon
+          - runner: macos-26
+            label: Apple-Silicon
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     env:
@@ -45,6 +47,11 @@ jobs:
           "$PY" -B build/mac_test.py "$RELEASED"
       - name: This version
         run: '"$PY" -B build/mac_test.py app'
+      - name: Music from other players
+        if: always()
+        run: |
+          (cd app && "$PY" -B -m unittest test_mac_media)
+          "$PY" -B build/mac_music_test.py
       - name: Pictures of both behind another app
         if: always()
         run: |
@@ -65,6 +72,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Mac-pictures-${{ matrix.label }}
+          name: Mac-pictures-${{ matrix.label }}-${{ matrix.runner }}
           path: shots
           if-no-files-found: warn

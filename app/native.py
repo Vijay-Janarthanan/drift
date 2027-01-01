@@ -462,7 +462,7 @@ else:
         return str(app.localizedName() or '') if app else ''
     def clip_seq():return AppKit.NSPasteboard.generalPasteboard().changeCount()
     def osa(code):
-        return subprocess.check_output(['/usr/bin/osascript','-e',code],timeout=5,stderr=subprocess.DEVNULL,text=True).strip()
+        return subprocess.check_output(['/usr/bin/osascript','-e',code],timeout=5,stderr=subprocess.DEVNULL,encoding='utf8').strip()
     def volume(delta):
         code='set v to output volume of (get volume settings)'+'\n'
         if delta=='mute':code+='set volume output muted (not (output muted of (get volume settings)))\n'
@@ -516,6 +516,16 @@ else:
         command={'play':'playpause','resume':'play','pause':'pause','next':'next track','previous':'previous track',
                  'seek':f'set player position to {seconds(value)}'}[action]
         osa('tell application "'+player['source']+'" to '+command)
+    covered=None,None
+    def music_cover(song):
+        """The cover inside a song of Apple Music, without a network lookup. Asked once for each song."""
+        global covered
+        if covered[0]==song:return covered[1]
+        try:data=re.search('«data .{4}([0-9A-F]+)»',osa('tell application "Music" to get raw data of artwork 1 of current track'))
+        except subprocess.TimeoutExpired:return   # macOS still waits for an answer whether Drift may do this.
+        except (ValueError,OSError,subprocess.SubprocessError):data=None
+        covered=song,bytes.fromhex(data[1]) if data else None
+        return covered[1]
     def media(action=None,value=0):
         global sources,preferred,last
         running={a.bundleIdentifier() for a in AppKit.NSWorkspace.sharedWorkspace().runningApplications()}
@@ -571,14 +581,7 @@ end tell''').splitlines()
                 if action in ('pause','resume'):result['playing']=action=='resume'
         last=result['source']
         result['players']=[dict(id=d['source'],app=d['app'],title=d['title'],artist=d['artist'],playing=d['playing'],shown=d is result) for d in found]
-        if not result.get('bundle') and result['source']=='Music':
-            try:
-                # Apple Music exposes embedded artwork without a network lookup.
-                import Foundation
-                script=Foundation.NSAppleScript.alloc().initWithSource_('tell application "Music" to get raw data of artwork 1 of current track')
-                descriptor,error=script.executeAndReturnError_(None)
-                if descriptor and not error:result['art']=bytes(descriptor.data())
-            except Exception:pass
+        if result['source']=='Music' and not result.get('art') and (art:=music_cover((result['title'],result['artist']))):result['art']=art
         return result
     def sensors():return '',''
     Hotkey=None
