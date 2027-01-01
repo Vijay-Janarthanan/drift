@@ -106,7 +106,8 @@ class Planner : Form {
     bool big = true, up, over, covered, awake = true, thrifty;
     string told;
     bool asked;
-    int beats, dots, folder, turns, mourned;
+    int beats, dots, folder, turns, mourned, opens;
+    volatile bool heard = true;
 
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int l, t, r, b; }
     [StructLayout(LayoutKind.Sequential)] struct Pos { public IntPtr h, after; public int x, y, w, t; public uint flags; }
@@ -179,7 +180,7 @@ class Planner : Form {
         Named(h);
         try { var v = Array.ConvertAll(File.ReadAllText(Spot).Split(' '), int.Parse); box = Rectangle.FromLTRB(v[0], v[1], v[2], v[3]); big = v[4] == 1; } catch (Exception) { box = Rectangle.Empty; }
         Put(Wanted(o.ContainsKey("near") ? o["near"] : ""));
-        new Thread(Listen) { IsBackground = true }.Start();
+        new Thread(Listen) { IsBackground = true }.Start(); new Thread(Guard) { IsBackground = true }.Start();
         if (!o.ContainsKey("hidden")) Reveal(screen);
         await Open();
     }
@@ -198,7 +199,7 @@ class Planner : Form {
             + " --host-resolver-rules=\"MAP * ~NOTFOUND\" --disable-background-networking --disable-component-update" + (battery ? "" : " --force-high-performance-gpu");
     }
     async Task Open() {
-        Exception wrong = null; int silent = 0;
+        Exception wrong = null; int silent = 0, mine = ++opens;   // A later start may overtake this one. Then its end is no news.
         try {
             Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "0xFF" + (BackColor.ToArgb() & 0xFFFFFF).ToString("X6"));   // No white before the page has painted.
             // The browser part of the last window may hold on to its folder for a while, above all after a crash. The folder keeps nothing but copies, so after two
@@ -244,9 +245,9 @@ class Planner : Form {
             await w.AddScriptToExecuteOnDocumentCreatedAsync("delete globalThis.RTCPeerConnection;delete globalThis.webkitRTCPeerConnection"); if (over || view != v) return;
             w.Navigate("https://" + Home + "/index.html");
         } catch (Exception e) { wrong = e; }
-        if (wrong == null || over) return;
-        Program.Fault(wrong); Unwatch(); if (silent > 1) { await Task.Delay(1500); if (over) return; Program.Clear(); Stuck(); return; }   // WebView2 tries once more by itself when its browser part dies.
-        await Task.Delay(700); if (!over) Fell();
+        if (wrong == null || over || mine != opens) return;
+        Program.Fault(wrong); Unwatch(); if (silent > 1) { await Task.Delay(1500); if (over || mine != opens) return; Program.Clear(); Stuck(); return; }   // WebView2 tries once more by itself when its browser part dies.
+        await Task.Delay(700); if (!over && mine == opens) Fell();
     }
     // One that comes after all, when nobody waits for it any more.
     static void Forget(Task<CoreWebView2Controller> late) { late.ContinueWith(x => { if (x.Status == TaskStatus.RanToCompletion) Safely(x.Result.Close); else { var seen = x.Exception; } }, TaskScheduler.FromCurrentSynchronizationContext()); }
@@ -300,6 +301,19 @@ class Planner : Form {
     }
     // When the browser part freezes, the window waits for it and hears nothing more. It must not stay for ever: it would keep its files, and the next one out.
     static void Limit() { new Thread(() => { Thread.Sleep(4000); TerminateProcess((IntPtr)(-1), Program.Code); }) { IsBackground = true }.Start(); }
+    // Whoever shows, hides or moves the window of the browser part waits until that has answered. Frozen it never does, and WebView2 does such things by itself at
+    // any time. Then this whole window stands still, with each of its clocks and buttons. So a second thread looks whether it still moves, and when it has not for
+    // ten seconds it ends the browser part: every call comes back, and Watch starts it anew. Counted in beats, which rest while the computer sleeps.
+    void Guard() {
+        int n = 0;
+        try {
+            while (!over) {
+                if (heard) { heard = false; n = 0; BeginInvoke((Action)(() => { heard = true; })); }
+                else if (++n * 1000 >= Math.Min(patience, 10000)) { n = 0; Program.Mark("frozen"); Program.Clear(); }
+                Thread.Sleep(1000);
+            }
+        } catch (InvalidOperationException) { }    // The window went first.
+    }
     async void Told(string s) {
         if (over) return;
         if (s.StartsWith("{")) { if (view != null) Post(s); }
@@ -355,7 +369,7 @@ class Planner : Form {
         } else if (asked && beats * look.Interval > patience + 5000) { asked = false; beats = 0; Program.Clear(); Fallen("page"); }   // Closing one that is frozen would freeze the window as well.
     }
     async void Again() {
-        if (sorry != null) sorry.Hide();
+        late.Stop(); if (sorry != null) sorry.Hide();
         var was = view; view = null; told = null; asked = false; if (was != null) Safely(was.Close);
         await Open();
     }

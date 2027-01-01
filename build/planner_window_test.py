@@ -312,14 +312,22 @@ def the_last_words(check,data,good):
     for k,(who,end) in enumerate((('Drift',lambda a:a.tell('!close')),('another program',lambda a:u.PostMessageW(a.h,0x10,0,0)))):
         a=Window(data/str(k),p);a.wait('!shown');a.wait('{"t":"hello"');n=len(a.lines);end(a);t=a.ms();check(f'when {who} ends it, the page may still send what was written',a.gone(30)==0 and any('journal.set' in x for x in a.heard()[n:]),(a.p.poll(),a.heard()[n:]));print(f'     {a.lines[-1][0]-t} ms until it was gone')
     a=Window(data/'hangs',p);a.wait('!shown');a.wait('{"t":"hello"');a.tell(dict(ask='hang',n=0,ms=600000));time.sleep(.3);t=time.time();a.tell('!close');check('a page that hangs does not hold it up',a.gone(30) is not None and time.time()-t<7,(a.p.poll(),time.time()-t))
+def back(a,n,first):
+    """It comes back by itself in that time, or when the person then presses the button."""
+    if not a.wait('!ready',first,n):[u.PostMessageW(x,0xF5,0,0) for x in children(a.h) if named(x)[1]=='Try again' and u.IsWindowVisible(x)];a.wait('!ready',10,n)
+    return a.ask('echo',9,text='x')=='x'
+def a_wait_without_end(check,data,good):
+    """Whoever shows or hides the window of the browser part waits until it has answered. Frozen it never does, and then the whole window stood still, with its button."""
+    mute=page(data/'page',ready=False);a=Window(data/'loads',mute,'--patience','4000');a.wait('{');time.sleep(.5);part(a,'').suspend();page(data/'page');n=len(a.lines)
+    check('frozen while the page still loads, in sight: it can be used again',back(a,n,13),(a.p.poll(),a.heard()[n:]));check('and nothing says any more that it could not open',until(lambda:not any(named(x)[1]=='Try again' and u.IsWindowVisible(x) for x in children(a.h)),3));a.end()
+    a=Window(data/'asleep',good,'--hidden','1','--patience','4000');a.wait('{');a.ask('say',list=['warm']);time.sleep(.5);part(a,'').suspend();n=len(a.lines);a.tell(show(SCREENS[0]))
+    check('frozen while hidden, and then asked for: it comes',a.wait('!shown',13,n) and back(a,n,9) and u.IsWindowVisible(a.h),(a.p.poll(),a.heard()[n:]));a.end()
 def a_window_that_freezes(check,data,good):
     """With its browser part held, every call from the window waits for an answer that never comes."""
     for how,end in (('told to end',lambda a:a.tell('!close')),('left by Drift',lambda a:a.p.stdin.close())):
         a=Window(data/how,good,'--hidden','1');a.wait('{');a.ask('say',list=['warm']);time.sleep(.5);all_=a.family();part(a,'').suspend();n=len(a.lines);a.tell(show(SCREENS[0]));stuck=not a.wait('!shown',3,n);t=time.time();end(a);check(f'frozen and {how}, it goes all the same',a.gone(8) is not None and until(lambda:not any(alive(x) for x in all_),5),(stuck,a.p.poll(),a.heard()[n:]));check('it was really frozen',stuck);a.p.kill()
-    for how,more in (('nobody sees it',('--hidden','1')),('it is in sight',())):
-        a=Window(data/str(len(more)),good,*more,'--patience','4000');ok=a.wait('!mark controller');part(a,'').suspend();check(f'frozen before the page is there, while {how}: it goes, or says it',ok and until(lambda:a.p.poll() is not None or more==() and any(named(x)[1]=='Try again' and u.IsWindowVisible(x) for x in children(a.h)),20),(a.p.poll(),a.heard()))
-        if not more:n=len(a.lines);b=next((x for x in children(a.h) if named(x)[1]=='Try again'),0);u.PostMessageW(b,0xF5,0,0);check('and then Try again works, although the frozen one is still there',a.wait('!ready',30,n) and a.ask('echo',9,text='x')=='x',a.heard()[n:])
-        a.p.kill()
+    a=Window(data/'unseen',good,'--hidden','1','--patience','4000');ok=a.wait('!mark controller');part(a,'').suspend();n=len(a.lines);check('frozen before the page is there, while nobody sees it: it goes, or comes back',ok and until(lambda:a.p.poll() is not None or a.wait('!ready',.2,n),20),(a.p.poll(),a.heard()));a.p.kill()
+    a=Window(data/'seen',good,'--patience','4000');ok=a.wait('!mark controller');part(a,'').suspend();n=len(a.lines);check('frozen before the page is there, while it is in sight: it can be used again',ok and back(a,n,12),(a.p.poll(),a.heard()));a.p.kill()
     a=Window(data/'sight',good,'--patience','3000');a.wait('!shown');a.wait('{');a.ask('state');part(a,'').suspend();n=len(a.lines);check('frozen while somebody looks at it, it starts again by itself',a.wait('{"t":"hello"',40,n) and a.ask('echo',9,text='x')=='x',a.heard()[n:]);a.p.kill()
 def put_away_at_once(check,data,good):
     a=Window(data,good,'--hidden','1');a.wait('{');n=len(a.lines);a.tell(show(SCREENS[0]));a.tell('!hide');a.wait('!hidden',60,n);check('put away while it still comes, it says both, or Drift would wait for it',[x for x in a.heard()[n:] if x in ('!shown','!hidden')]==['!shown','!hidden'] and not u.IsWindowVisible(a.h),a.heard()[n:]);a.end()
@@ -373,7 +381,7 @@ def apart():
     desk=win32service.CreateDesktop('DriftPlannerTest',0,win32con.GENERIC_ALL,None);me=win32api.GetCurrentProcess();s=win32process.STARTUPINFO();s.lpDesktop='winsta0\\DriftPlannerTest';s.dwFlags=win32con.STARTF_USESTDHANDLES
     s.hStdOutput=s.hStdError=win32api.DuplicateHandle(me,msvcrt.get_osfhandle(1),me,0,True,win32con.DUPLICATE_SAME_ACCESS);sys.stdout.flush();os.environ['DRIFT_APART']='1'
     p,_,_,_=win32process.CreateProcess(None,subprocess.list2cmdline([sys.executable,'-u',str(Path(__file__).resolve()),*sys.argv[1:]]),None,None,True,win32con.CREATE_NO_WINDOW,None,None,s);win32event.WaitForSingleObject(p,win32event.INFINITE);return win32process.GetExitCodeProcess(p)
-CASES=[built,hidden_first,the_protocol,the_buttons,its_place,dark_from_the_start,shut_in,a_new_version,when_parts_die,a_page_that_says_nothing,a_page_that_hangs,a_browser_that_says_nothing,the_last_words,a_window_that_freezes,put_away_at_once,no_webview2,two_starts,killed,the_fast_chip,behind_another,as_people_get_it,the_keyboard,from_the_taskbar]
+CASES=[built,hidden_first,the_protocol,the_buttons,its_place,dark_from_the_start,shut_in,a_new_version,when_parts_die,a_page_that_says_nothing,a_page_that_hangs,a_browser_that_says_nothing,the_last_words,a_window_that_freezes,a_wait_without_end,put_away_at_once,no_webview2,two_starts,killed,the_fast_chip,behind_another,as_people_get_it,the_keyboard,from_the_taskbar]
 ALONE=[behind_another]
 EXE=None;APART='DRIFT_APART' in os.environ;KEEP=Path(os.environ['DRIFT_KEEP']) if os.environ.get('DRIFT_KEEP') else None
 if __name__=='__main__':
