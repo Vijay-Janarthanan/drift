@@ -36,18 +36,19 @@ def until(good,seconds=8):
     while not good() and time.time()<end:pause(.1)
     return good()
 pause=time.sleep
+check('nothing plays before the first player starts',not mac_media.now_playing(),mac_media.now_playing())   # Drift mostly starts before the music.
 kite=Player('Kite Player','test.drift.kite','River');reed=None
 try:
-    song=mac_media.now_playing() or {};print('     Drift reads',{k:v for k,v in song.items() if k!='art'},'cover',len(song.get('art') or b''),flush=True)
+    song=mac_media.now_playing(True) or {};print('     Drift reads',{k:v for k,v in song.items() if k!='art'},'cover',len(song.get('art') or b''),flush=True)
     check('the song of another player is read',(song.get('title'),song.get('artist'),song.get('bundle'),song.get('app'))==('River','Band','test.drift.kite','Kite Player'),song)
     check('it plays, with its length, and can seek',(song.get('playing'),song.get('duration'),song.get('seek'))==(True,120.,True),song)
     a=(mac_media.now_playing() or {}).get('pos',0);time.sleep(3);b=(mac_media.now_playing() or {}).get('pos',0);check('the clock goes on',2.5<b-a<3.8,(a,b))
     used=lambda:sum(sum(resource.getrusage(w)[:2]) for w in (resource.RUSAGE_SELF,resource.RUSAGE_CHILDREN))
     busy,began=used(),time.perf_counter()
     for _ in range(15):mac_media.now_playing()
-    print(f'     one reading: {(time.perf_counter()-began)/15*1000:.0f} ms, {(used()-busy)/15*1000:.0f} ms of processor time',flush=True)
+    print(f'     one reading: {(time.perf_counter()-began)/15*1000:.0f} ms, {(used()-busy)/15*1000:.0f} ms of processor time. A sound now:',mac_media.sounding(),flush=True)
     for action,value,word in (('pause',0,'pause'),('resume',0,'play'),('next',0,'next'),('previous',0,'previous'),('seek',60.,'seek 60')):
-        n=kite.mark();mac_media.remote_command(kite.bundle,action,value);check(f'{action} reaches the player',kite.heard(word,n),kite.log.read_text()[n:])
+        n=kite.mark();mac_media.now_playing(True);mac_media.remote_command(kite.bundle,action,value);check(f'{action} reaches the player',kite.heard(word,n),kite.log.read_text()[n:])
     # The notch itself.
     from drift import *
     from PySide6.QtCore import QEventLoop
@@ -64,7 +65,11 @@ try:
     h.next['media']=time.time()+60;pause(1);reed=Player('Reed Player','test.drift.reed','Sky');n,k=kite.mark(),reed.mark();h.studio.media('next');pause(2)
     check('a press meant for the first player does not reach the second','next' not in reed.log.read_text()[k:],reed.log.read_text()[k:])
     h.next['media']=0;check('the notch follows to the second player',until(lambda:h.track.get('title')=='Sky'),h.track.get('title'))
-    reed.close();kite.close();check('closed players leave the notch',until(lambda:h.track.get('title') not in ('River','Sky'),12),h.track)
+    n,k=kite.mark(),reed.mark();h.studio.media('play');check('Pause reaches the second player',reed.heard('pause',k),reed.log.read_text()[k:])
+    h.studio.media('seek',90.);check('and so does seeking',reed.heard('seek 90',k),reed.log.read_text()[k:]);check('the first player hears nothing of it',kite.mark()==n,kite.log.read_text()[n:])
+    pause(1);h.studio.media('play');check('and it plays again',reed.heard('play',k),reed.log.read_text()[k:]);reed.close();check('the notch goes back to the first player',until(lambda:h.track.get('title')=='River',16),h.track.get('title'))
+    n=kite.mark();h.studio.media('play');check('and its buttons work again',until(lambda:kite.mark()>n),kite.log.read_text()[n:])
+    kite.close();check('closed players leave the notch',until(lambda:h.track.get('title') not in ('River','Sky'),16),h.track)
     h.cleanup()
 finally:
     kite.close()

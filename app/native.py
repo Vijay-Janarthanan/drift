@@ -528,7 +528,7 @@ else:
     def media(action=None,value=0):
         global sources,preferred,last
         running={a.bundleIdentifier() for a in AppKit.NSWorkspace.sharedWorkspace().runningApplications()}
-        system=now_playing()
+        system=now_playing(bool(action))
         found=[]
         if system:
             # Keep Music and Spotify's source IDs stable if the system player changes.

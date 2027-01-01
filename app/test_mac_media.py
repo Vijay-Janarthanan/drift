@@ -122,6 +122,12 @@ class MacPlayers(unittest.TestCase):
         self.assertEqual(playing, {'com.cosmotune.app'})
         self.assertEqual(done, ['Cosmotune pause', 'Spotify play', 'Cosmotune resume'])
 
+    def test_a_press_asks_anew_who_plays(self):
+        native.media()
+        self.system.assert_called_with(False)
+        native.media('next')
+        self.system.assert_called_with(True)
+
     def test_a_seek_shows_at_once(self):
         native.media()
         self.assertEqual(native.media('seek', 90.)['pos'], 90.)
@@ -202,13 +208,15 @@ class NowPlaying(unittest.TestCase):
         self.enterContext(patch.object(mac_media.Foundation, 'NSClassFromString', return_value=self.request))
         self.enterContext(patch.object(mac_media.time, 'time', return_value=1010.))
         self.clock = self.enterContext(patch.object(mac_media.time, 'monotonic', return_value=50.))
-        self.enterContext(patch.object(mac_media, 'kept', ({}, 0.)))
+        self.enterContext(patch.object(mac_media, 'kept', ({}, float('-inf'))))
+        self.enterContext(patch.object(mac_media, 'sounding', return_value=True))
+        self.only_apple = self.enterContext(patch.object(mac_media, 'told_only_to_apple', return_value=False))
         self.tool = self.enterContext(patch.object(mac_media.subprocess, 'check_output', return_value=b'{}'))
 
     def withhold(self, **said):
-        """macOS 15.4 and later: the player is named, its song is only told to Apple's own programs."""
-        self.request.localNowPlayingItem = self.request.localSupportedCommands = lambda: None
-        self.request.localIsPlaying = lambda: False
+        """macOS 15.4 and later. Drift itself is told no song, and hears of the first player only, never of the next."""
+        self.only_apple.return_value = True
+        self.media.player_path.side_effect = AssertionError('this answer is out of date')
         answer = dict(bundle='com.cosmotune.app', app='Cosmotune', pid=1234, title='Söng', artist='Performer',
                       duration=120, pos=12, rate=1.5, stamp=1000, playing=True, seek=True)
         self.tool.return_value = json.dumps({**answer, **said}, ensure_ascii=False).encode()
@@ -249,11 +257,47 @@ class NowPlaying(unittest.TestCase):
         self.media.now_playing()
         self.tool.side_effect = subprocess.TimeoutExpired('osascript', 3)
         self.assertEqual(self.media.now_playing()['title'], 'Söng')
+        self.assertIsNone(self.media.now_playing(True), 'a press needs to know who plays now')
         self.clock.return_value = 65.
         self.assertIsNone(self.media.now_playing())
-        self.clock.return_value = 50.
-        self.client.bundleIdentifier = lambda: 'example.browser'
-        self.assertIsNone(self.media.now_playing())
+
+    def test_commands_follow_a_change_of_player(self):
+        self.withhold()
+        self.media.now_playing(True)
+        self.withhold(bundle='example.browser')
+        self.media.now_playing(True)
+        events = []
+        with patch.object(self.media, 'controls', return_value=dict(
+                MRMediaRemoteSendCommand=lambda code, options: events.append(code) is None)):
+            self.media.remote_command('example.browser', 'pause', 0)
+            with self.assertRaises(RuntimeError):
+                self.media.remote_command('com.cosmotune.app', 'pause', 0)
+        self.assertEqual(events, [1])
+
+    def test_a_silent_mac_is_asked_rarely(self):
+        def asked(*a):
+            before = self.tool.call_count
+            self.media.now_playing(*a)
+            return self.tool.call_count - before
+        self.withhold(playing=False)
+        self.output.return_value = False
+        self.assertEqual(asked(), 1)
+        self.assertEqual(asked(), 1, 'something makes a sound')
+        self.media.sounding.return_value = False
+        self.assertEqual(asked(), 0)
+        self.assertEqual(self.media.now_playing()['title'], 'Söng')
+        self.assertEqual(asked(True), 1, 'a press')
+        with patch.object(self.media, 'controls', return_value=dict(MRMediaRemoteSendCommand=lambda *a: True)):
+            self.media.remote_command('com.cosmotune.app', 'next', 0)
+        self.assertEqual(asked(), 1, 'after a press')
+        self.clock.return_value += 13
+        self.assertEqual(asked(), 1, 'now and then')
+        self.media.sounding.return_value = None
+        self.assertEqual(asked(), 1, 'nobody knows')
+        self.media.sounding.return_value = False
+        self.withhold(playing=True)
+        self.clock.return_value += 13
+        self.assertEqual([asked(), asked()], [1, 1], 'it plays somewhere else, such as on a speaker in the room')
 
     def test_apples_tool_is_only_started_when_it_is_needed(self):
         self.media.now_playing()

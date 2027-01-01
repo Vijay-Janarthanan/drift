@@ -1,8 +1,9 @@
 """The current macOS Now Playing session. All calls run on Drift's media worker.
 
-MediaRemote is private. Since macOS 15.4 it tells other apps who plays and still takes
-their commands, but it tells the song only to Apple's own programs. The song is then read
-with osascript. Keep this optional so the AppleScript players still work.
+MediaRemote is private. Since macOS 15.4 it takes the commands of other apps, but tells the
+song only to Apple's own programs, so the song is read with osascript. It also names the
+player to other apps only once and never again when another one takes over. Keep this
+optional so the AppleScript players still work.
 """
 import ctypes as c
 from datetime import datetime, timezone
@@ -21,7 +22,7 @@ from playhead import Playhead
 COMMANDS = {'resume': 0, 'pause': 1, 'play': 2, 'next': 4, 'previous': 5}
 SEEK = 24
 cosmotune_clock = Playhead()
-kept = {}, 0.
+kept = {}, float('-inf')
 
 
 @cache
@@ -32,25 +33,43 @@ def core_audio():
     return read
 
 
+def audio_property(obj, selector, qualifier=None):
+    address = (c.c_uint32 * 3)(int.from_bytes(selector, 'big'), int.from_bytes(b'glob', 'big'), 0)
+    value = c.c_uint32()
+    size = c.c_uint32(c.sizeof(value))
+    length = c.sizeof(qualifier) if qualifier is not None else 0
+    if not core_audio()(obj, address, length, c.byref(qualifier) if length else None, c.byref(size), c.byref(value)):
+        return value.value
+
+
 def audio_output(pid):
     """Check the player's output flag without capturing audio. Older Macs may lack process properties."""
-    def property_value(obj, selector, qualifier=None):
-        address = (c.c_uint32 * 3)(int.from_bytes(selector, 'big'), int.from_bytes(b'glob', 'big'), 0)
-        value = c.c_uint32()
-        size = c.c_uint32(c.sizeof(value))
-        length = c.sizeof(qualifier) if qualifier is not None else 0
-        if not core_audio()(obj, address, length, c.byref(qualifier) if length else None, c.byref(size), c.byref(value)):
-            return value.value
-
     try:
         # TranslatePIDToProcessObject on the system object, then IsRunningOutput.
-        process = property_value(1, b'id2p', c.c_int32(pid))
+        process = audio_property(1, b'id2p', c.c_int32(pid))
         if process:
-            active = property_value(process, b'piro')
+            active = audio_property(process, b'piro')
             if active is not None:
                 return bool(active)
     except (OSError, AttributeError):
         return None
+
+
+def sounding():
+    """Whether any app uses the sound output now. None if the Mac doesn't tell."""
+    try:
+        # DefaultOutputDevice on the system object, then DeviceIsRunningSomewhere.
+        device = audio_property(1, b'dOut')
+        active = audio_property(device, b'gone') if device else None
+        return None if active is None else bool(active)
+    except (OSError, AttributeError):
+        return None
+
+
+@cache
+def told_only_to_apple():
+    version = Foundation.NSProcessInfo.processInfo().operatingSystemVersion()
+    return (version.majorVersion, version.minorVersion) >= (15, 4)
 
 
 @cache
@@ -115,7 +134,7 @@ def seconds(value):
 
 
 def told_here(path, request):
-    """The song as macOS tells it to Drift itself. Nothing since macOS 15.4."""
+    """The song as macOS before 15.4 tells it to Drift itself."""
     item = request.localNowPlayingItem()
     if not item:
         return
@@ -157,32 +176,39 @@ function run() {
 }""".replace('SEEK', str(SEEK))
 
 
-def told_to_apple(bundle):
+def told_to_apple(fresh):
     """The song as macOS tells it to osascript, which is Apple's own program."""
     global kept
+    song, at = kept
+    age = time.monotonic() - at
+    # Each question starts a process. Without a sound on this Mac, a paused or missing song rarely changes.
+    if not fresh and age < 12 and not song.get('playing') and sounding() is False:
+        return song
     try:
         song = json.loads(subprocess.check_output(['/usr/bin/osascript', '-l', 'JavaScript', '-e', ASK],
                                                   timeout=3, stderr=subprocess.DEVNULL))
+        song = song if isinstance(song, dict) else {}
         kept = song, time.monotonic()
     except (ValueError, OSError, subprocess.SubprocessError):
-        # A busy Mac may be slow once. The same player keeps its song for a moment.
-        song, at = kept
-        if song.get('bundle') != bundle or time.monotonic() - at > 10:
+        # A busy Mac may be slow once, and the song stays. A press must not go to somebody else.
+        if fresh or age > 10:
             raise
     return song
 
 
-def now_playing():
+def now_playing(fresh=False):
+    """The system's player and its song. fresh asks anew, for a press that must reach the right player."""
     try:
         with objc.autorelease_pool():
-            path = player_path()
-            if not path or not path.client():
+            here = not told_only_to_apple()
+            if here:
+                path = player_path()
+                request = Foundation.NSClassFromString('MRNowPlayingRequest')
+                song = path and path.client() and told_here(path, request)
+            else:
+                song = told_to_apple(fresh)
+            if not song:
                 return
-            request = Foundation.NSClassFromString('MRNowPlayingRequest')
-            song = told_here(path, request)
-            here = song is not None
-            if not here:
-                song = told_to_apple(path.client().bundleIdentifier())
             bundle, title, artist = (str(song.get(k) or '') for k in ('bundle', 'title', 'artist'))
             playing = bool(song['playing']) if bundle else False
             if not bundle or not playing and not (title or artist):
@@ -223,8 +249,14 @@ def controls():
 
 def remote_command(bundle, action, value):
     # Commands target the system's current player. Never send one to a replacement.
-    path = player_path()
-    if not path or not path.client() or path.client().bundleIdentifier() != bundle:
+    global kept
+    if told_only_to_apple():
+        current = kept[0].get('bundle')   # Asked just before, see native.media.
+        kept = kept[0], float('-inf')     # The song changes now, so ask again.
+    else:
+        path = player_path()
+        current = path and path.client() and path.client().bundleIdentifier()
+    if current != bundle:
         raise RuntimeError('Player changed')
     if action == 'seek':
         controls()['MRMediaRemoteSetElapsedTime'](seconds(value))
