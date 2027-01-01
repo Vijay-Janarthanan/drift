@@ -16,6 +16,7 @@ d=Path(tempfile.mkdtemp());tone=d/'tone.wav'
 with wave.open(str(tone),'wb') as w:w.setparams((1,2,22050,0,'NONE',''));w.writeframes(b''.join(struct.pack('<h',int(3000*math.sin(n*.06))) for n in range(44100)))
 built=run('swiftc','-O',str(here/'mac_player.swift'),'-o',str(d/'player'),t=200)
 if not (d/'player').exists():raise SystemExit('The test player could not be built\n'+built)
+pause=time.sleep
 class Player:
     """An app that plays the tone and writes down every command it gets."""
     def __init__(self,name,bundle,title):
@@ -27,7 +28,7 @@ class Player:
     def heard(self,what,since):
         for _ in range(40):
             if what in self.log.read_text()[since:]:return True
-            time.sleep(.1)
+            pause(.1)   # Drift goes on meanwhile.
         return False
     def mark(self):return len(self.log.read_text())
     def close(self):run('pkill','-f',self.name+'.app')
@@ -35,7 +36,6 @@ def until(good,seconds=8):
     end=time.time()+seconds
     while not good() and time.time()<end:pause(.1)
     return good()
-pause=time.sleep
 check('nothing plays before the first player starts',not mac_media.now_playing(),mac_media.now_playing())   # Drift mostly starts before the music.
 kite=Player('Kite Player','test.drift.kite','River');reed=None
 try:
